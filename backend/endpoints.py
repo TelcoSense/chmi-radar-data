@@ -1,31 +1,10 @@
 from datetime import datetime, timezone
 
-from flask import Blueprint, abort, jsonify, request, send_from_directory
+from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
 
-from backend.app_config import IMG_DIRS
+from backend.file_index import IndexUnavailable
 
 endpoints = Blueprint("endpoints", __name__)
-
-
-def extract_timestamp_and_score(filename: str):
-    name = filename[:-4]  # remove .png
-    parts = name.split("_")
-
-    # new format: ..._<YYYYMMDDHHMMSS>_<score>.png
-    if len(parts) >= 2 and len(parts[-2]) == 14 and parts[-2].isdigit():
-        ts = datetime.strptime(parts[-2], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-        try:
-            score = float(parts[-1])
-        except ValueError:
-            score = None
-        return ts, score
-
-    # old format: ..._<YYYYMMDDHHMMSS>.png
-    if len(parts) >= 1 and len(parts[-1]) == 14 and parts[-1].isdigit():
-        ts = datetime.strptime(parts[-1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-        return ts, None
-
-    raise ValueError(f"Cannot parse timestamp from filename: {filename}")
 
 
 def parse_isoformat_z(dt_str: str) -> datetime:
@@ -36,8 +15,8 @@ def parse_isoformat_z(dt_str: str) -> datetime:
 
 @endpoints.route("/api/<datatype>/list", methods=["GET"])
 def list_files(datatype):
-    directory = IMG_DIRS.get(datatype)
-    if not directory:
+    index = current_app.extensions["image_indexes"].get(datatype)
+    if index is None:
         abort(404, f"Unknown data type '{datatype}'")
 
     start_str = request.args.get("start")
@@ -51,29 +30,26 @@ def list_files(datatype):
     except ValueError:
         abort(400, "Invalid ISO datetime format")
 
+    try:
+        records = index.between(start_dt, end_dt)
+    except IndexUnavailable:
+        abort(503, "Image directory is temporarily unavailable; retry shortly")
+
     results = []
-    for file_path in directory.glob("*.png"):
-        try:
-            ts, rain_score = extract_timestamp_and_score(file_path.name)
-        except ValueError:
-            continue
-
-        if start_dt <= ts <= end_dt:
-            item = {
-                "timestamp": ts.isoformat(),
-                "url": f"/{datatype}/{file_path.name}",
-            }
-            if rain_score is not None:
-                item["rain_score"] = rain_score
-            results.append(item)
-
-    results.sort(key=lambda x: x["timestamp"])
+    for record in records:
+        item = {
+            "timestamp": record.timestamp.isoformat(),
+            "url": f"/{datatype}/{record.filename}",
+        }
+        if record.rain_score is not None:
+            item["rain_score"] = record.rain_score
+        results.append(item)
     return jsonify(results)
 
 
 @endpoints.route("/api/<datatype>/<path:filename>")
 def serve_file(datatype, filename):
-    directory = IMG_DIRS.get(datatype)
+    directory = current_app.config["IMG_DIRS"].get(datatype)
     if not directory:
         abort(404, f"Unknown data type '{datatype}'")
     try:
