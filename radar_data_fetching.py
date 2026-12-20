@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 import time
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
@@ -8,28 +9,10 @@ from pathlib import Path
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
+from config import PRODUCTS, check_mount, day_folder, load_config, product_dirs
 from conversions import hdf_to_png, merge1h_to_png
 
-FOLDER_MAPPINGS = {
-    "https://opendata.chmi.cz/meteorology/weather/radar/composite/pseudocappi2km/hdf5/": Path(
-        "./pseudocappi2km"
-    ),
-    "https://opendata.chmi.cz/meteorology/weather/radar/composite/maxz/hdf5/": Path(
-        "./maxz"
-    ),
-    "https://opendata.chmi.cz/meteorology/weather/radar/composite/merge1h/hdf5/": Path(
-        "./merge1h"
-    ),
-}
-
-MAXZ_PNG_FOLDER = Path("maxz_png")
-MAXZ_PNG_FOLDER.mkdir(parents=True, exist_ok=True)
-
-MERGE1H_PNG_FOLDER = Path("merge1h_png")
-MERGE1H_PNG_FOLDER.mkdir(parents=True, exist_ok=True)
-
-CAPPI2KM_PNG_FOLDER = Path("pseudocappi2km_png")
-CAPPI2KM_PNG_FOLDER.mkdir(parents=True, exist_ok=True)
+FEED_URL = "https://opendata.chmi.cz/meteorology/weather/radar/composite/{}/hdf5/"
 
 DEFAULT_CHECK_INTERVAL = 30  # seconds
 DEFAULT_LOG_FILE = Path("radar_data_realtime.log")
@@ -43,50 +26,32 @@ session.mount("https://", adapter)
 
 
 def notify_discord(message: str):
+    if not DISCORD_WEBHOOK_URL:
+        return
     try:
         response = session.post(
             DISCORD_WEBHOOK_URL, json={"content": message}, timeout=10
         )
         response.raise_for_status()
-    except Exception as e:
-        logging.error(f"Failed to send Discord notification: {e}")
+    except requests.RequestException as e:
+        # Exception messages may contain the private webhook URL.
+        logging.error("Failed to send Discord notification (%s)", type(e).__name__)
 
 
-def convert_maxz_to_png(hdf_path: Path, output_folder: Path):
-    temp_output = output_folder / hdf_path.with_suffix(".png").name
-    logging.info(f"Converting {hdf_path.name} -> temporary {temp_output.name}")
-    rain_score = hdf_to_png(hdf_path, temp_output, raw_visible_min=None)
-    score_str = f"{rain_score:.3f}"
-    final_name = hdf_path.with_suffix("").name + f"_{score_str}.png"
-    final_path = output_folder / final_name
-    logging.info(f"Renaming to final output: {final_path.name}")
-    temp_output.rename(final_path)
-    return final_path
-
-
-def convert_cappi_to_png(hdf_path: Path, output_folder: Path):
-    temp_output = output_folder / hdf_path.with_suffix(".png").name
-    logging.info(f"Converting {hdf_path.name} -> temporary {temp_output.name}")
-    rain_score = hdf_to_png(hdf_path, temp_output, raw_visible_min=78)
-    score_str = f"{rain_score:.3f}"
-    final_name = hdf_path.with_suffix("").name + f"_{score_str}.png"
-    final_path = output_folder / final_name
-    logging.info(f"Renaming to final output: {final_path.name}")
-    temp_output.rename(final_path)
-    return final_path
-
-
-def convert_merge1h_to_png(hdf_path: Path, output_folder: Path):
-    temp_png_name = hdf_path.with_suffix(".png").name
-    temp_output_path = output_folder / temp_png_name
-    logging.info(f"Converting {hdf_path.name} -> temporary {temp_output_path.name}")
-    rain_score = merge1h_to_png(str(hdf_path), str(temp_output_path))
-    score_str = f"{rain_score:.3f}"
-    final_name = hdf_path.with_suffix("").name + f"_{score_str}.png"
-    final_output_path = output_folder / final_name
-    logging.info(f"Renaming {temp_output_path.name} -> {final_output_path.name}")
-    temp_output_path.rename(final_output_path)
-    return final_output_path
+def convert_to_png(product: str, hdf_path: Path, output_folder: Path):
+    # Keep incomplete images out of the index, even on a mounted filesystem.
+    temporary = output_folder / f".{hdf_path.stem}.partial.png"
+    try:
+        if product == "merge1h":
+            score = merge1h_to_png(str(hdf_path), str(temporary))
+        else:
+            threshold = None if product == "maxz" else 78
+            score = hdf_to_png(hdf_path, temporary, raw_visible_min=threshold)
+        final = output_folder / f"{hdf_path.stem}_{score:.3f}.png"
+        temporary.replace(final)
+        logging.info("Converted %s to %s", hdf_path.name, final)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def setup_logging(level, log_file):
@@ -94,9 +59,12 @@ def setup_logging(level, log_file):
         "[%(asctime)s] [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"
     )
 
-    handler = RotatingFileHandler(
-        log_file, maxBytes=5 * 1024 * 1024, backupCount=3  # 5 MB
-    )
+    if log_file == Path("-"):
+        handler = logging.StreamHandler()
+    else:
+        handler = RotatingFileHandler(
+            log_file, maxBytes=5 * 1024 * 1024, backupCount=3  # 5 MB
+        )
     handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
@@ -106,11 +74,13 @@ def setup_logging(level, log_file):
 
 def parse_filename_utc(filename):
     try:
-        datetime_str = filename.split("_")[-1].replace(".hdf", "")
+        datetime_str = filename.rsplit("_", 1)[-1].removesuffix(".hdf")
+        if not filename.endswith(".hdf") or len(datetime_str) != 14:
+            raise ValueError("Expected a 14-digit timestamp and .hdf extension")
         return datetime.strptime(datetime_str, "%Y%m%d%H%M%S").replace(
             tzinfo=timezone.utc
         )
-    except Exception as e:
+    except ValueError as e:
         logging.warning(f"Failed to parse datetime from {filename}: {e}")
         return None
 
@@ -131,29 +101,63 @@ def get_file_links(folder_url):
         return []
 
 
-def download_file(file_url, local_folder: Path):
-    file_name = Path(file_url).name
-    local_path = local_folder / file_name
-
-    if local_path.exists():
-        logging.debug(f"File already exists: {local_path.as_posix()}")
-        return False
-
+def download_file(file_url, destination: Path):
+    temporary = destination.with_suffix(".hdf.part")
     try:
         with session.get(file_url, stream=True, timeout=30) as response:
             response.raise_for_status()
-            total = int(response.headers.get("content-length", 0))
-            logging.info(f"Downloading {file_name} ({total} bytes)")
-            with open(local_path, "wb") as f:
+            with temporary.open("wb") as file:
                 for chunk in response.iter_content(chunk_size=8192):
-                    f.write(chunk)
-        logging.info(f"Downloaded: {local_path.as_posix()}")
-        return True
-    except Exception as e:
-        error_msg = f"Failed to download {file_url}: {e}"
-        logging.error(error_msg)
-        notify_discord(error_msg)
-        return False
+                    file.write(chunk)
+        temporary.replace(destination)
+        logging.info("Downloaded %s", destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def image_stems(directory):
+    """Match both scored and legacy unscored images, once per folder per poll."""
+    stems = set()
+    for path in directory.iterdir():
+        if path.name.startswith(".") or path.suffix.lower() != ".png":
+            continue
+        base, _, suffix = path.stem.rpartition("_")
+        stems.add(path.stem if len(suffix) == 14 and suffix.isdigit() else base)
+    return stems
+
+
+def fetch_product(product, raw_root, png_root):
+    by_day = {}
+    for url in get_file_links(FEED_URL.format(product)):
+        timestamp = parse_filename_utc(Path(url).name)
+        if timestamp:
+            by_day.setdefault(day_folder(timestamp), []).append(url)
+
+    legacy = image_stems(png_root)
+    for day, urls in by_day.items():
+        raw_day, png_day = raw_root / day, png_root / day
+        for directory in (raw_day, png_day):
+            directory.parent.mkdir(exist_ok=True)
+            directory.mkdir(exist_ok=True)
+        existing = image_stems(png_day)
+        for url in urls:
+            name = Path(url).name
+            stem = Path(name).stem
+            if stem in existing or stem in legacy:
+                continue
+            try:
+                raw = raw_day / name
+                if not raw.is_file():
+                    if (raw_root / name).is_file():
+                        raw = raw_root / name
+                    else:
+                        download_file(url, raw)
+                convert_to_png(product, raw, png_day)
+                existing.add(stem)
+            except Exception as e:
+                message = f"Failed to process {name}: {e}"
+                logging.error(message)
+                notify_discord(message)
 
 
 def sleep_until_next_interval(interval_seconds):
@@ -165,56 +169,19 @@ def sleep_until_next_interval(interval_seconds):
     time.sleep(sleep_duration)
 
 
-def main(check_every):
-    for folder in FOLDER_MAPPINGS.values():
-        folder.mkdir(parents=True, exist_ok=True)
-
-    downloaded_files = {
-        url: {f.name for f in folder.iterdir() if f.is_file()}
-        for url, folder in FOLDER_MAPPINGS.items()
-    }
+def main(check_every, settings):
+    check_mount(settings)
+    raw_dirs = product_dirs(settings, "hdf")
+    png_dirs = product_dirs(settings, "png")
+    for folder in (*raw_dirs.values(), *png_dirs.values()):
+        # Never create a missing storage root on the VM's local disk.
+        folder.mkdir(exist_ok=True)
 
     logging.info("Started CHMI radar data fetcher (interval: %d s)", check_every)
-    # notify_discord(":satellite: CHMI radar data fetcher started.")
-
     while True:
-        for folder_url, local_folder in FOLDER_MAPPINGS.items():
-            logging.info(f"Checking: {folder_url}")
-            links = get_file_links(folder_url)
-
-            for file_url in links:
-                file_name = Path(file_url).name
-                if file_name not in downloaded_files[folder_url]:
-                    success = download_file(file_url, local_folder)
-                    if success:
-                        downloaded_files[folder_url].add(file_name)
-                        if local_folder.name == "maxz":
-                            try:
-                                convert_maxz_to_png(
-                                    local_folder / file_name, MAXZ_PNG_FOLDER
-                                )
-                            except Exception as e:
-                                error_msg = f"Failed to convert {file_name} to PNG: {e}"
-                                logging.error(error_msg)
-                                notify_discord(error_msg)
-                        if local_folder.name == "merge1h":
-                            try:
-                                convert_merge1h_to_png(
-                                    local_folder / file_name, MERGE1H_PNG_FOLDER
-                                )
-                            except Exception as e:
-                                error_msg = f"Failed to convert {file_name} to PNG: {e}"
-                                logging.error(error_msg)
-                                notify_discord(error_msg)
-                        if local_folder.name == "pseudocappi2km":
-                            try:
-                                convert_cappi_to_png(
-                                    local_folder / file_name, CAPPI2KM_PNG_FOLDER
-                                )
-                            except Exception as e:
-                                error_msg = f"Failed to convert {file_name} to PNG: {e}"
-                                logging.error(error_msg)
-                                notify_discord(error_msg)
+        for product in PRODUCTS:
+            check_mount(settings)
+            fetch_product(product, raw_dirs[product], png_dirs[product])
         sleep_until_next_interval(check_every)
 
 
@@ -236,14 +203,16 @@ if __name__ == "__main__":
         "--log-file",
         type=Path,
         default=DEFAULT_LOG_FILE,
-        help="Path to the log file (default: radar_data_realtime.log)",
+        help="Log path or - for stderr (default: radar_data_realtime.log)",
     )
 
     args = parser.parse_args()
+    settings = load_config()
+    DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
     setup_logging(args.log_level.upper(), args.log_file)
 
     try:
-        main(args.check_every)
+        main(args.check_every, settings)
     except Exception as e:
         error_msg = f"Unhandled exception in main(): {e}"
         logging.critical(error_msg, exc_info=True)

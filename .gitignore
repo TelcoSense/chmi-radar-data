@@ -8,3 +8,7 @@ pseudocappi2km/
 pseudocappi2km_png/
 
 *.log
+config.ini
+*.env
+dist/
+.venv/

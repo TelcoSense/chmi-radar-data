@@ -80,6 +80,49 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/maxz/missing.png").status_code, 404)
         self.assertEqual(self.client.get(f"/api/unknown/{name}").status_code, 404)
 
+    def test_only_vm_peers_can_read_any_route(self):
+        client = create_app({
+            "TESTING": True,
+            "IMG_DIRS": {"maxz": self.directory},
+            "API_LISTEN": "127.0.0.1:5000 192.0.2.10:5000",
+            "ALLOWED_CLIENTS": "127.0.0.1 192.0.2.10",
+        }).test_client()
+        name = "radar_20260101000000.png"
+        (self.directory / name).write_bytes(b"fixture")
+        for route in ["/api/maxz/list", f"/api/maxz/{name}", f"/maxz/{name}"]:
+            for peer in ("127.0.0.1", "192.0.2.10", "192.0.2.11", "192.0.2.1"):
+                with self.subTest(route=route, peer=peer), client.get(
+                    route, query_string=self.query, environ_overrides={"REMOTE_ADDR": peer},
+                    headers={"Host": "192.0.2.10:5000", "X-Forwarded-For": "127.0.0.1"},
+                ) as response:
+                    allowed = peer in ("127.0.0.1", "192.0.2.10")
+                    self.assertEqual(response.status_code, 200 if allowed else 403)
+                    self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+
+    def test_host_and_response_limits(self):
+        url = "/api/maxz/list"
+        response = self.client.get(url, query_string=self.query, headers={"Host": "example.org"})
+        self.assertEqual(response.status_code, 400)
+        self.app.config["MAX_LIST_RESULTS"] = 1
+        for hour in ("00", "01"):
+            (self.directory / f"radar_20260101{hour}0000.png").touch()
+        self.assertEqual(self.client.get(url, query_string=self.query).status_code, 400)
+        self.assertEqual(self.client.get(url, query_string={
+            "start": self.query["start"], "end": self.query["start"]
+        }).status_code, 200)
+
+    def test_links_outside_image_directory_are_excluded(self):
+        name = "radar_20260101000000.png"
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "01" / name
+            target.parent.mkdir()
+            target.write_bytes(b"private")
+            (self.directory / name).symlink_to(target)
+            (self.directory / "2026-01").symlink_to(outside, target_is_directory=True)
+            self.assertEqual(self.client.get(f"/api/maxz/{name}").status_code, 404)
+            self.assertEqual(self.client.get(f"/maxz/{name}").status_code, 404)
+            self.assertEqual(self.client.get("/api/maxz/list", query_string=self.query).get_json(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

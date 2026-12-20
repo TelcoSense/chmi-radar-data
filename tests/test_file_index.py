@@ -167,7 +167,7 @@ class FileIndexTests(unittest.TestCase):
 
         def broken_scan():
             # Emulate a directory iterator failing after one entry.
-            yield SimpleNamespace(name=OLD, is_file=lambda: True)
+            yield SimpleNamespace(name=OLD, is_file=lambda **kwargs: True)
             raise OSError("Directory disconnected during scan")
 
         with patch.object(file_index.os, "scandir", return_value=closing(broken_scan())), \
@@ -180,6 +180,33 @@ class FileIndexTests(unittest.TestCase):
         self.assertEqual(self.index.between(START, END), ())
         with patch.object(file_index.os, "scandir", side_effect=AssertionError("Unexpected scan")):
             self.assertEqual(self.index.between(START, END), ())
+
+    def test_dated_refresh_and_flat_archive(self):
+        day = self.directory / "2026-01" / "01"
+        day.mkdir(parents=True)
+        self.touch(OLD)
+        (day / OLD).touch()
+        (day / ".radar_20260101000000.png").touch()
+        (day / NEW).touch()  # Wrong day, cannot be served by its timestamp.
+        self.assertEqual([r.filename for r in self.index.between(START, END)], [OLD])
+        self.expire()
+        with patch.object(file_index.os, "scandir", wraps=file_index.os.scandir) as scan:
+            self.index.between(START, END)
+            self.wait_for_refresh()
+            self.assertEqual(scan.call_count, 2)  # Only the root and month.
+        today = day.parent / "02"
+        today.mkdir()
+        (today / NEW).touch()
+        self.expire()
+        self.index.between(START, END)
+        self.wait_for_refresh()
+        self.assertEqual([r.filename for r in self.index.between(START, END)], [OLD, NEW])
+        (today / NEW).unlink()
+        file_index.os.utime(today, (1, 1))
+        self.expire()
+        self.index.between(START, END)
+        self.wait_for_refresh()
+        self.assertEqual([r.filename for r in self.index.between(START, END)], [OLD])
 
     def test_all_files_at_same_timestamp_are_included(self):
         for name in (OLD, "radar_20260101000000_0.5.png", "radar_20260101000000_1.5.png"):

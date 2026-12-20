@@ -1,0 +1,28 @@
+[Unit]
+Description=Download and convert CHMI radar data
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=chmi-radar-data
+Group=chmi-radar-data
+StateDirectory=chmi-radar-data
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/chmi-radar-data
+Environment=CHMI_CONFIG=/etc/chmi-radar-data/config.ini
+EnvironmentFile=-/etc/chmi-radar-data/fetcher.env
+Environment=MPLBACKEND=Agg
+ExecStart=/opt/chmi-radar-data/.venv/bin/python -Bs /opt/chmi-radar-data/radar_data_fetching.py --log-file -
+Restart=on-failure
+RestartSec=15s
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+PrivateDevices=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

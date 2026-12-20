@@ -1,0 +1,26 @@
+[Unit]
+Description=CHMI radar image API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=chmi-radar-api
+Group=chmi-radar-data
+WorkingDirectory=/var/lib/chmi-radar-data
+Environment=CHMI_CONFIG=/etc/chmi-radar-data/config.ini
+ExecStart=/opt/chmi-radar-data/.venv/bin/python -Bs /opt/chmi-radar-data/serve.py
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

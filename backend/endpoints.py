@@ -1,8 +1,10 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
 
-from backend.file_index import IndexUnavailable
+from backend.file_index import IndexUnavailable, TooManyImages, extract_timestamp_and_score
+from config import day_folder
 
 endpoints = Blueprint("endpoints", __name__)
 
@@ -27,11 +29,14 @@ def list_files(datatype):
     try:
         start_dt = parse_isoformat_z(start_str)
         end_dt = parse_isoformat_z(end_str)
-    except ValueError:
+    except (ValueError, OverflowError):
         abort(400, "Invalid ISO datetime format")
 
+    limit = current_app.config["MAX_LIST_RESULTS"]
     try:
-        records = index.between(start_dt, end_dt)
+        records = index.between(start_dt, end_dt, limit=limit)
+    except TooManyImages:
+        abort(400, f"Request a shorter interval with at most {limit} images")
     except IndexUnavailable:
         abort(503, "Image directory is temporarily unavailable; retry shortly")
 
@@ -47,12 +52,27 @@ def list_files(datatype):
     return jsonify(results)
 
 
-@endpoints.route("/api/<datatype>/<path:filename>")
+@endpoints.route("/<datatype>/<filename>")
+@endpoints.route("/api/<datatype>/<filename>")
 def serve_file(datatype, filename):
     directory = current_app.config["IMG_DIRS"].get(datatype)
     if not directory:
         abort(404, f"Unknown data type '{datatype}'")
-    try:
-        return send_from_directory(str(directory), filename, mimetype="image/png")
-    except FileNotFoundError:
+    if (filename.startswith(".") or not filename.lower().endswith(".png")
+            or "\x00" in filename or len(filename.encode()) > 255):
         abort(404)
+    try:
+        timestamp, _ = extract_timestamp_and_score(filename)
+    except ValueError:
+        abort(404)
+    # Keep URLs stable even if a legacy file moves into a dated folder.
+    dated = day_folder(timestamp) / filename
+    root = Path(directory).absolute()
+    for relative in (dated, Path(filename)):
+        candidate = root / relative
+        try:
+            if candidate.resolve(strict=True) == candidate and candidate.is_file():
+                return send_from_directory(root, str(relative), mimetype="image/png")
+        except (OSError, RuntimeError):
+            continue
+    abort(404)

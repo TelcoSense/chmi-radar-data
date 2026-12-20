@@ -3,12 +3,15 @@
 import logging
 import math
 import os
+import re
 import time
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Condition, Thread
 from typing import NamedTuple, Optional
+
+from config import day_folder
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,10 @@ class IndexUnavailable(Exception):
     """No successful directory scan is available yet."""
 
 
+class TooManyImages(Exception):
+    """The requested range exceeds the response limit."""
+
+
 class FileIndex:
     def __init__(self, directory, refresh_seconds=30):
         if not math.isfinite(refresh_seconds) or refresh_seconds <= 0:
@@ -52,10 +59,11 @@ class FileIndex:
         self._records = None
         self._timestamps = ()
         self._by_name = {}
+        self._days = {}
         self._refreshing = False
         self._next_refresh = 0.0
 
-    def between(self, start, end):
+    def between(self, start, end, *, limit=None):
         """Return an inclusive range from a complete, immutable snapshot."""
         with self._condition:
             # Only cold requests wait. Warm requests can use the old snapshot.
@@ -91,30 +99,61 @@ class FileIndex:
 
         first = bisect_left(timestamps, start)
         last = bisect_right(timestamps, end)
+        if limit is not None and last - first > limit:
+            raise TooManyImages
         return records[first:last]
+
+    def _scan_images(self, entries, day=None):
+        for entry in entries:
+            name = entry.name
+            if name.startswith(".") or not name.lower().endswith(".png"):
+                continue
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            if name in self._by_name:
+                record = self._by_name[name]
+            else:
+                try:
+                    timestamp, score = extract_timestamp_and_score(name)
+                    record = FileRecord(timestamp, name, score)
+                except ValueError:
+                    record = None
+            if day is None or (record and day_folder(record.timestamp) == day):
+                yield name, record
+
+    def _scan_month(self, month, days, by_name):
+        with os.scandir(month.path) as entries:
+            for entry in entries:
+                if not re.fullmatch(r"[0-9]{2}", entry.name) or not entry.is_dir(follow_symlinks=False):
+                    continue
+                day = Path(month.name) / entry.name
+                # Avoid reading unchanged historical directories over the network.
+                stat = entry.stat()
+                signature = (stat.st_dev, stat.st_ino, stat.st_mtime_ns)
+                cached = self._days.get(day)
+                if cached is None or cached[0] != signature:
+                    with os.scandir(entry.path) as files:
+                        cached = (signature, dict(self._scan_images(files, day)))
+                days[day] = cached
+                by_name.update(cached[1])
 
     def _refresh(self):
         try:
-            previous = self._by_name
-            by_name = {}
-            with os.scandir(self.directory) as files:
-                for entry in files:
-                    name = entry.name
-                    if not name.lower().endswith(".png") or not entry.is_file():
-                        continue
-                    if name in previous:
-                        by_name[name] = previous[name]
-                        continue
-                    try:
-                        timestamp, score = extract_timestamp_and_score(name)
-                    except ValueError:
-                        by_name[name] = None
-                    else:
-                        by_name[name] = FileRecord(timestamp, name, score)
+            if self.directory.is_symlink():
+                raise OSError("Image directory cannot be a symbolic link")
+            days = {}
+            with os.scandir(self.directory) as entries:
+                root = list(entries)
+            # Keep existing flat archives readable during the transition.
+            by_name = dict(self._scan_images(root))
+            for entry in root:
+                if re.fullmatch(r"[0-9]{4}-[0-9]{2}", entry.name) and entry.is_dir(follow_symlinks=False):
+                    self._scan_month(entry, days, by_name)
             records = tuple(sorted(record for record in by_name.values() if record is not None))
             timestamps = tuple(record.timestamp for record in records)
             # Publish only after the entire scan and sort have succeeded.
             with self._condition:
+                self._days = days
                 self._by_name = by_name
                 self._records = records
                 self._timestamps = timestamps

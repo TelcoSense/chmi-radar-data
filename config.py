@@ -1,3 +1,36 @@
+import os
+from configparser import ConfigParser
+from datetime import datetime
+from pathlib import Path
+
+PRODUCTS = ("pseudocappi2km", "maxz", "merge1h")
+
+
+def load_config():
+    config = ConfigParser(interpolation=None)
+    path = Path(os.environ.get("CHMI_CONFIG", "config.ini"))
+    if "CHMI_CONFIG" in os.environ or path.exists():
+        with path.open(encoding="utf-8") as file:
+            config.read_file(file)
+    return config
+
+
+def check_mount(config):
+    mount = config.get("storage", "required_mount", fallback="")
+    if mount and not Path(mount).is_mount():
+        raise RuntimeError(f"Required radar storage is not mounted: {mount}")
+
+
+def product_dirs(config, kind):
+    root = Path(config.get("storage", f"{kind}_root", fallback=".")).resolve()
+    suffix = "_png" if kind == "png" else ""
+    return {name: root / (name + suffix) for name in PRODUCTS}
+
+
+def day_folder(timestamp: datetime) -> Path:
+    return Path(timestamp.strftime("%Y-%m")) / timestamp.strftime("%d")
+
+
 CHMI_COLORS = [
     "#380070",
     "#3000a8",

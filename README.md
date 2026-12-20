@@ -13,19 +13,32 @@ This repository contains tools for downloading and processing radar data provide
 - Simple image-serving backend for radar products
 - Supporting scripts and helpers
 
-## Usage
+## Linux VM and storage
 
-Typical workflows include scheduled data downloads, preprocessing, and exposing resulting radar images via HTTP for visualization or further analysis.
+Follow the [VM installation guide](deploy/README.md) to install the native
+systemd fetcher and Waitress API. The API listens on localhost port 5000.
+The installer can add a second address owned by the VM while keeping access
+local to that VM. Keep deployment settings outside the repository.
+
+For local testing, run `python serve.py` and `python radar_data_fetching.py`
+from the same working directory. Both read the optional ignored `config.ini`.
+
+Set `hdf_root` and `png_root` independently in `[storage]`. The fetcher uses
+the UTC observation timestamp for both paths, for example
+`maxz/2026-12/20/*.hdf` and `maxz_png/2026-12/20/*.png`. Existing flat
+files remain readable. Image URLs do not depend on the directory layout.
 
 ## Image listing server
 
-Requires Python 3.9+. List images with
+Use Python 3.10–3.13 and install `requirements.txt`. List images with
 `/api/<datatype>/list?start=<ISO datetime>&end=<ISO datetime>` (inclusive bounds).
+Requests exceeding 10,000 images return HTTP 400. Split them into shorter intervals.
 
-Each process caches a sorted index per folder. The first request builds it;
+Each process caches a sorted index per product. The first request builds it;
 later requests use binary search. After 30 seconds, the next request triggers
 a background refresh while serving cached results. File changes appear when
-the refresh completes. Failed refreshes are logged and keep the previous index;
+the refresh completes. Unchanged day directories are reused based on filesystem
+metadata. Failed refreshes are logged and keep the previous index;
 requests return HTTP 503 if no successful scan exists yet.
 
 Configure the refresh interval:
