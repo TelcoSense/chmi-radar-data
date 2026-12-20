@@ -109,6 +109,9 @@ ss -ltn 'sport = :5000'
 The API also serves the image browser at `/` on port 5000. No second
 service is needed. Open the root page on an authorized machine and use
 **Latest** to check the latest frame of each product.
+The map is enabled by default and loads [standard OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/)
+over HTTPS from the viewing browser. Only the browser needs outbound tile access.
+The viewer still works if that connection is unavailable.
 
 Once the fetcher creates the image directories, check the listeners in
 the same shell on the VM. An empty list is normal until that interval is processed.

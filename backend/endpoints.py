@@ -4,16 +4,18 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 
 from backend.file_index import IndexUnavailable, TooManyImages, extract_timestamp_and_score
-from config import day_folder
+from config import PRODUCTS, day_folder, legend_bins
 
 endpoints = Blueprint("endpoints", __name__)
 
 
 @endpoints.get("/")
 def browser():
-    response = current_app.make_response(render_template("browser.html"))
+    legends = {product: legend_bins(product) for product in PRODUCTS}
+    response = current_app.make_response(render_template("browser.html", legends=legends))
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
     return response
 

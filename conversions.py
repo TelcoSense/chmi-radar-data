@@ -6,13 +6,10 @@ import numpy as np
 from matplotlib.colors import BoundaryNorm, to_rgb
 from PIL import Image
 
-from config import CHMI_COLORS, PRECIP_LEVELS
+from config import CAPPI_RAW_MIN, CHMI_COLORS, DBZ_LEVELS, PRECIP_LEVELS
 
 # CHMI legend thresholds in dBZ (15) - lower bounds of bins
-CHMI_DBZ_THRESHOLDS = np.array(
-    [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60],
-    dtype=np.float32,
-)
+CHMI_DBZ_THRESHOLDS = np.array(DBZ_LEVELS, dtype=np.float32)
 
 PALETTE_RGB = np.array(
     [[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in CHMI_COLORS],
@@ -24,7 +21,7 @@ def hdf_to_png(
     hdf_path,
     png_path,
     *,
-    raw_visible_min: int | None = 78,  # None = no extra suppression, use >=4 dBZ
+    raw_visible_min: int | None = CAPPI_RAW_MIN,  # None = no extra suppression
 ):
     hdf_path = Path(hdf_path)
     png_path = Path(png_path)
@@ -42,7 +39,7 @@ def hdf_to_png(
     # bisibility mask
     if raw_visible_min is None:
         # pure legend behavior: show everything >= 4 dBZ (Max Z)
-        visible = np.logical_and(np.logical_not(invalid), dbz >= 4.0)
+        visible = np.logical_and(np.logical_not(invalid), dbz >= DBZ_LEVELS[0])
     else:
         # CHMI CAPPI behavior: suppress weak echoes in RAW space
         visible = np.logical_and(np.logical_not(invalid), raw >= raw_visible_min)

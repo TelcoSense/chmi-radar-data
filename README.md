@@ -37,9 +37,29 @@ Pick a UTC date, select a time from the list, or play the day's images in
 order. **Latest** returns to the newest frame for the selected product.
 **Open PNG** and the download button use the original transparent image.
 
+**Map** shows a muted [OpenStreetMap](https://www.openstreetmap.org/copyright)
+base layer. The browser requests the visible tiles directly from
+`tile.openstreetmap.org` and reuses the map during playback. This sends the
+client's IP address and the page origin to the tile service. Switch the map
+off for local-only viewing. The browser remembers the switch and radar opacity
+on this device. If tiles fail to load, the original radar remains visible.
+
+The map uses the shared [CHMI composite grid](https://opendata.chmi.cz/meteorology/weather/radar/radar_popis_cz.pdf#page=19).
+The ODIM HDF5 `/where` metadata places the upper-left edge at
+(1254222.15, 6702777.85) in EPSG:3857 metres. The grid is 598 × 378
+with a projected spacing of 1555.7 metres along both axes. The viewer crops
+tiles to these edges and scales both layers together. Other image sizes
+display without a map.
+
+Legend values mark the lower bound of each PNG color. MAXZ starts at
+4 dBZ and PseudoCAPPI at 7 dBZ after the weak-echo cutoff. MERGE1H shows
+the preceding hour's precipitation in millimetres. The converter's clipped
+top interval starts at 80 mm. Transparent pixels can indicate a value
+below the display cutoff, undetected echoes or missing data.
+
 The browser uses the same access rules as the API. TelcoSense Design styles,
 branding, and the Inter and Chivo Mono fonts are bundled in `backend/static`.
-No frontend build or external asset service is required. Font licenses
+No frontend build is required. Font licenses
 are included alongside the fonts in `backend/static/assets`.
 
 ## Image API

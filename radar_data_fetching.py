@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
-from config import PRODUCTS, check_mount, day_folder, load_config, product_dirs
+from config import CAPPI_RAW_MIN, PRODUCTS, check_mount, day_folder, load_config, product_dirs
 from conversions import hdf_to_png, merge1h_to_png
 
 FEED_URL = "https://opendata.chmi.cz/meteorology/weather/radar/composite/{}/hdf5/"
@@ -45,7 +45,7 @@ def convert_to_png(product: str, hdf_path: Path, output_folder: Path):
         if product == "merge1h":
             score = merge1h_to_png(str(hdf_path), str(temporary))
         else:
-            threshold = None if product == "maxz" else 78
+            threshold = None if product == "maxz" else CAPPI_RAW_MIN
             score = hdf_to_png(hdf_path, temporary, raw_visible_min=threshold)
         final = output_folder / f"{hdf_path.stem}_{score:.3f}.png"
         temporary.replace(final)

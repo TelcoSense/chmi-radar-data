@@ -1,9 +1,12 @@
+import { bindMap } from "./radar-map.js";
+
 const $ = id => document.getElementById(id);
 const products = document.querySelectorAll("[data-product]");
 const day = $("date");
 const slider = $("timeline");
 const list = $("frames");
 const image = $("image");
+bindMap(image);
 let product = "maxz";
 let frames = [];
 let selected = -1;
@@ -93,6 +96,11 @@ async function load(date = "", targetTime = "") {
   const { signal } = request;
   pause();
   latest = !date;
+  for (const scale of document.querySelectorAll("[data-legend]")) {
+    scale.hidden = scale.dataset.legend !== product;
+  }
+  $("legend-title").textContent = product === "merge1h"
+    ? "1-hour precipitation (mm)" : "Reflectivity (dBZ)";
   frames = [];
   selected = -1;
   setDate(date || today());

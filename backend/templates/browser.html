@@ -66,6 +66,15 @@
             <time class="mono" id="timestamp"></time>
             <span class="score">Rain score <output class="numeric" id="score" aria-live="off"></output></span>
           </div>
+          <div class="row map-controls">
+            <label class="choice" title="Load the basemap from OpenStreetMap">
+              <input id="map-toggle" type="checkbox" role="switch" checked> Map
+            </label>
+            <label class="opacity">Radar opacity
+              <input id="opacity" type="range" min="0" max="100" step="5" value="80">
+              <output class="numeric" for="opacity" id="opacity-value">80%</output>
+            </label>
+          </div>
           <div class="row actions">
             <a class="button" id="open" target="_blank" rel="noopener">
               Open PNG
@@ -77,11 +86,30 @@
           </div>
         </div>
         <div class="preview">
+          <canvas id="basemap" aria-hidden="true" hidden></canvas>
           <img id="image" alt="">
           <div id="image-error" role="alert" hidden>
             Image unavailable
             <button class="button" id="reload">Retry image</button>
           </div>
+        </div>
+        <div class="legend">
+          <div class="row between caption">
+            <span id="legend-title"></span>
+            <span id="map-status" role="status"></span>
+            <a class="text-link" id="attribution" href="https://www.openstreetmap.org/copyright"
+               target="_blank" rel="noopener" hidden>© OpenStreetMap contributors</a>
+          </div>
+          {% for product, bins in legends.items() %}
+          <div class="scale mono" data-legend="{{ product }}" aria-label="Color thresholds" hidden>
+            {% for level, color in bins %}
+            <span>
+              <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
+              {{ "%g"|format(level) }}{% if loop.last %}+{% endif %}
+            </span>
+            {% endfor %}
+          </div>
+          {% endfor %}
         </div>
         <div class="time-track">
           <button class="button" id="previous" title="Previous image" aria-label="Previous image">

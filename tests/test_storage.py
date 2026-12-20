@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from config import PRODUCTS, load_config, product_dirs
+from config import PRODUCTS, legend_bins, load_config, product_dirs
 
 
 HAS_DEPS = all(importlib.util.find_spec(name) for name in (
@@ -128,3 +128,32 @@ class StorageTests(unittest.TestCase):
             fetcher.fetch_product("maxz", self.raw["maxz"], self.png["maxz"])
             self.assertEqual(get.call_count, 2)
             self.assertEqual(convert.call_count, 2)
+
+    def test_legend_matches_converted_pixels(self):
+        import h5py
+        import numpy as np
+        from PIL import Image, ImageColor
+        import radar_data_fetching as fetcher
+
+        for product, minimum in (("maxz", 4), ("pseudocappi2km", 7), ("merge1h", 0.1)):
+            with self.subTest(product=product):
+                bins = legend_bins(product)
+                self.assertEqual(bins[0][0], minimum)
+                rainfall = product == "merge1h"
+                gain, offset = (0.1, 0) if rainfall else (0.5, -32)
+                # Sample the value just below the first bin, every lower edge,
+                # and a value above the last bin, using CHMI's raw encodings.
+                levels = [minimum - gain] + [level for level, _ in bins] + [110 if rainfall else 65]
+                raw = [round((level - offset) / gain) for level in levels]
+                path = self.raw[product] / "test_20261220183000.hdf"
+                with h5py.File(path, "w") as file:
+                    group = file.create_group("dataset1/data1")
+                    group.create_dataset("data", data=np.tile(raw, (8, 1)), dtype="u2" if rainfall else "u1")
+                    group.create_group("what").attrs.update(
+                        gain=gain, offset=offset, nodata=32767 if rainfall else 255, undetect=0
+                    )
+                fetcher.convert_to_png(product, path, self.png[product])
+                with Image.open(next(self.png[product].glob("*.png"))) as image:
+                    self.assertEqual(image.getpixel((0, 0))[3], 0)
+                    for x, (_, color) in enumerate(bins + [bins[-1]], start=1):
+                        self.assertEqual(image.getpixel((x, 0)), ImageColor.getrgb(color) + (255,))

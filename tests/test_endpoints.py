@@ -116,7 +116,11 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"/static/browser.js", response.data)
         self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
-        routes = ["/static/browser.js", "/static/browser.css", "/static/theme.js",
+        self.assertIn("img-src 'self' https://tile.openstreetmap.org;", response.headers["Content-Security-Policy"])
+        self.assertIn(b"https://www.openstreetmap.org/copyright", response.data)
+        for product in ("maxz", "pseudocappi2km", "merge1h"):
+            self.assertIn(f'data-legend="{product}"'.encode(), response.data)
+        routes = ["/static/browser.js", "/static/browser.css", "/static/theme.js", "/static/radar-map.js",
                   "/static/ui/components.css", "/static/assets/telcosense-logo-v3.svg",
                   "/static/assets/InterVariable.woff2", "/static/assets/ChivoMono.ttf"]
         for path in routes:

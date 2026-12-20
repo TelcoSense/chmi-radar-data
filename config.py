@@ -49,6 +49,9 @@ CHMI_COLORS = [
     "#fcfcfc",
 ]
 
+DBZ_LEVELS = tuple(range(4, 61, 4))
+CAPPI_RAW_MIN = 78
+
 PRECIP_LEVELS = [
     0.1,
     0.3,
@@ -66,3 +69,16 @@ PRECIP_LEVELS = [
     80.0,
     100.0,
 ]
+
+
+def legend_bins(product):
+    """Return the lower bound and original PNG color of each displayed bin."""
+    if product == "merge1h":
+        # BoundaryNorm with 15 boundaries and 15 colors skips the penultimate
+        # color. The last interval and the clipped overflow share white.
+        return list(zip(PRECIP_LEVELS[:-2], CHMI_COLORS)) + [(PRECIP_LEVELS[-2], CHMI_COLORS[-1])]
+    levels = list(DBZ_LEVELS)
+    if product == "pseudocappi2km":
+        # CHMI DBZH has gain 0.5 and offset -32. The 4 dBZ bin starts at 7 here.
+        levels[0] = CAPPI_RAW_MIN * 0.5 - 32
+    return list(zip(levels, CHMI_COLORS))
