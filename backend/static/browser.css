@@ -66,7 +66,8 @@ main { padding-bottom: var(--s6); }
   text-align: center;
 }
 .scale svg { margin-bottom: var(--s1); }
-.scale span:last-child svg { border: 1px solid var(--border-control); }
+/* Fill the clipped SVG viewport even when a grid column rounds up a pixel. */
+.scale rect { width: calc(100% + 1px); }
 .scale[data-legend="temperature"] {
   grid-auto-flow: column;
   grid-template-columns: none;
