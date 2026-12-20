@@ -28,7 +28,26 @@ the UTC observation timestamp for both paths, for example
 `maxz/2026-12/20/*.hdf` and `maxz_png/2026-12/20/*.png`. Existing flat
 files remain readable. Image URLs do not depend on the directory layout.
 
-## Image listing server
+## Image browser
+
+Open [the image browser](http://localhost:5000/) on the server or use the
+same port and root path on an authorized client. Choose MAXZ, PseudoCAPPI
+2 km or MERGE1H. The browser starts on the newest available MAXZ frame.
+Pick a UTC date, select a time from the list, or play the day's images in
+order. **Latest** returns to the newest frame for the selected product.
+**Open PNG** and the download button use the original transparent image.
+
+The browser uses the same access rules as the API. TelcoSense Design styles,
+branding, and the Inter and Chivo Mono fonts are bundled in `backend/static`.
+No frontend build or external asset service is required. Font licenses
+are included alongside the fonts in `backend/static/assets`.
+
+## Image API
+
+For `maxz`, `pseudocappi2km` or `merge1h`, use `/api/<datatype>/latest`
+to fetch the newest PNG directly, or `/api/<datatype>/list?day=latest` to
+list its UTC day. An empty archive returns HTTP 404 for the PNG and an empty
+array for the list.
 
 Use Python 3.10–3.13 and install `requirements.txt`. List images with
 `/api/<datatype>/list?start=<ISO datetime>&end=<ISO datetime>` (inclusive bounds).
@@ -36,8 +55,8 @@ Requests exceeding 10,000 images return HTTP 400. Split them into shorter interv
 
 Each process caches a sorted index per product. The first request builds it;
 later requests use binary search. After 30 seconds, the next request triggers
-a background refresh while serving cached results. File changes appear when
-the refresh completes. Unchanged day directories are reused based on filesystem
+a background refresh for ordinary range queries. Requests for the latest
+image or day wait for a due refresh. Unchanged day directories are reused based on filesystem
 metadata. Failed refreshes are logged and keep the previous index;
 requests return HTTP 503 if no successful scan exists yet.
 

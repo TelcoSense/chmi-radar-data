@@ -1,0 +1,183 @@
+const $ = id => document.getElementById(id);
+const products = document.querySelectorAll("[data-product]");
+const day = $("date");
+const slider = $("timeline");
+const list = $("frames");
+const image = $("image");
+let product = "maxz";
+let frames = [];
+let selected = -1;
+let playback;
+let request;
+let latest = true;
+
+const timeOf = frame => frame.timestamp.slice(11, 16);
+const scoreOf = frame => frame.rain_score?.toFixed(3) ?? "No data";
+const today = () => new Date().toISOString().slice(0, 10);
+
+function pause() {
+  clearInterval(playback);
+  playback = null;
+  $("play").querySelector("span").textContent = "Play";
+  $("play-icon").setAttribute("d", "M6 4v16l13-8z");
+}
+
+function selectFrame(index) {
+  const frame = frames[index];
+  if (!frame) return;
+  list.children[frames.length - 1 - selected]?.removeAttribute("aria-current");
+  selected = index;
+  const row = list.children[frames.length - 1 - index];
+  row.setAttribute("aria-current", "true");
+  // Scroll inside the archive only. Keep the image in view on phones.
+  const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  if (top < 0) list.scrollTop += top;
+  if (top + row.offsetHeight > list.clientHeight) {
+    list.scrollTop += top + row.offsetHeight - list.clientHeight;
+  }
+
+  const time = timeOf(frame) + " UTC";
+  $("timestamp").dateTime = frame.timestamp;
+  $("timestamp").textContent = time;
+  $("score").textContent = scoreOf(frame);
+  $("position").value = (index + 1) + " of " + frames.length;
+  slider.value = index;
+  slider.setAttribute("aria-valuetext", time);
+  $("previous").disabled = index === 0;
+  $("next").disabled = index === frames.length - 1;
+  $("open").href = $("download").href = frame.url;
+  $("filename").textContent = frame.url.split("/").pop();
+  $("image-error").hidden = true;
+  image.alt = document.querySelector('[data-product][aria-pressed="true"]').textContent
+    + " radar image for " + day.value + " at " + time;
+  image.hidden = false;
+  image.src = frame.url;
+}
+
+function renderFrames() {
+  const rows = document.createDocumentFragment();
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const frame = frames[i];
+    const row = $("frame").content.firstElementChild.cloneNode(true);
+    row.dataset.index = i;
+    row.firstElementChild.textContent = timeOf(frame);
+    row.lastElementChild.textContent = scoreOf(frame);
+    const bar = row.querySelector("progress");
+    if (frame.rain_score == null) bar.hidden = true;
+    else bar.value = frame.rain_score;
+    rows.append(row);
+  }
+  list.replaceChildren(rows);
+  slider.max = frames.length - 1;
+  slider.disabled = $("play").disabled = frames.length < 2;
+}
+
+function showMessage(message, retry = false) {
+  $("browser").hidden = true;
+  $("feedback").hidden = false;
+  $("message").textContent = message;
+  $("retry").hidden = !retry;
+  $("filename").textContent = "";
+}
+
+function setDate(value) {
+  day.max = today();
+  day.value = value;
+  $("yesterday").disabled = !value;
+  $("tomorrow").disabled = !value || value >= day.max;
+}
+
+async function load(date = "", targetTime = "") {
+  request?.abort();
+  request = new AbortController();
+  const { signal } = request;
+  pause();
+  latest = !date;
+  frames = [];
+  selected = -1;
+  setDate(date || today());
+  showMessage("Loading images…");
+  const query = date
+    ? new URLSearchParams({ start: date + "T00:00:00Z", end: date + "T23:59:59Z" })
+    : "day=latest";
+  try {
+    const response = await fetch("/api/" + product + "/list?" + query, { signal, cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const records = await response.json();
+    if (signal.aborted) return;
+    if (!records.length) {
+      showMessage(date ? "No images for this date. Choose another day or select Latest."
+        : "No images available for this product yet.", true);
+      return;
+    }
+    frames = records;
+    setDate(frames[0].timestamp.slice(0, 10));
+    renderFrames();
+    $("feedback").hidden = true;
+    $("browser").hidden = false;
+    const match = targetTime ? frames.findIndex(frame => timeOf(frame) >= targetTime) : -1;
+    selectFrame(match >= 0 ? match : frames.length - 1);
+  } catch {
+    if (!signal.aborted) showMessage("Could not load radar images.", true);
+  }
+}
+
+function browse(index) {
+  if (!frames[index]) return;
+  pause();
+  latest = false;
+  selectFrame(index);
+}
+
+image.addEventListener("error", () => {
+  pause();
+  image.hidden = true;
+  $("image-error").hidden = false;
+});
+$("reload").onclick = () => selectFrame(selected);
+$("retry").onclick = () => load(latest ? "" : day.value);
+$("latest").onclick = () => load();
+day.onchange = () => {
+  if (day.value && day.validity.valid) load(day.value);
+};
+day.onblur = () => {
+  if (!day.validity.valid) setDate(frames[0]?.timestamp.slice(0, 10) ?? today());
+};
+function changeDay(delta) {
+  const date = day.valueAsDate;
+  if (!date) return;
+  date.setUTCDate(date.getUTCDate() + delta);
+  load(date.toISOString().slice(0, 10));
+}
+$("yesterday").onclick = () => changeDay(-1);
+$("tomorrow").onclick = () => changeDay(1);
+
+for (const tab of products) {
+  tab.onclick = () => {
+    if (tab.dataset.product === product) return;
+    product = tab.dataset.product;
+    for (const other of products) other.setAttribute("aria-pressed", other === tab);
+    const time = frames[selected] ? timeOf(frames[selected]) : "";
+    load(latest ? "" : day.value, latest ? "" : time);
+  };
+}
+list.onclick = event => {
+  const row = event.target.closest("button");
+  if (row) browse(Number(row.dataset.index));
+};
+$("previous").onclick = () => browse(selected - 1);
+$("next").onclick = () => browse(selected + 1);
+slider.oninput = () => browse(slider.valueAsNumber);
+$("play").onclick = () => {
+  if (playback) return pause();
+  latest = false;
+  $("play").querySelector("span").textContent = "Pause";
+  $("play-icon").setAttribute("d", "M5 4h5v16H5zM14 4h5v16h-5z");
+  const advance = () => selectFrame((selected + 1) % frames.length);
+  advance();
+  playback = setInterval(advance, 900);
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pause();
+});
+load();

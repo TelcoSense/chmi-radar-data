@@ -57,6 +57,13 @@ python3 -m venv "$root/.venv"
 "$root/.venv/bin/python" -m pip check
 install -m 0644 config.py conversions.py radar_data_fetching.py serve.py "$root/"
 install -m 0644 backend/*.py "$root/backend/"
+for folder in templates static static/ui static/assets; do
+    install -d -m 0755 -o root -g root "$root/backend/$folder"
+done
+install -m 0644 backend/templates/browser.html "$root/backend/templates/"
+install -m 0644 backend/static/*.js backend/static/*.css "$root/backend/static/"
+install -m 0644 backend/static/ui/components.css "$root/backend/static/ui/"
+install -m 0644 backend/static/assets/* "$root/backend/static/assets/"
 install -m 0644 deploy/chmi-radar-api.service deploy/chmi-radar-fetcher.service /etc/systemd/system/
 systemctl daemon-reload
 echo "Installed. Review $config before starting the radar services."

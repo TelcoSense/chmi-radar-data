@@ -63,11 +63,10 @@ class FileIndex:
         self._refreshing = False
         self._next_refresh = 0.0
 
-    def between(self, start, end, *, limit=None):
-        """Return an inclusive range from a complete, immutable snapshot."""
+    def _snapshot(self, *, wait_for_refresh=False):
         with self._condition:
-            # Only cold requests wait. Warm requests can use the old snapshot.
-            while self._records is None and self._refreshing:
+            # Explicit latest requests should see the result of a due scan.
+            while self._refreshing and (self._records is None or wait_for_refresh):
                 self._condition.wait()
             records = self._records
             timestamps = self._timestamps
@@ -78,7 +77,7 @@ class FileIndex:
                 raise IndexUnavailable("Image directory is temporarily unavailable")
 
         if refresh:
-            if records is None:
+            if records is None or wait_for_refresh:
                 self._refresh()
                 with self._condition:
                     records = self._records
@@ -97,6 +96,15 @@ class FileIndex:
                     self._finish_refresh()
                     logger.exception("Cannot start image index refresh for %s", self.directory)
 
+        return records, timestamps
+
+    def latest(self):
+        records, _ = self._snapshot(wait_for_refresh=True)
+        return records[-1] if records else None
+
+    def between(self, start, end, *, limit=None):
+        """Return an inclusive range from a complete, immutable snapshot."""
+        records, timestamps = self._snapshot()
         first = bisect_left(timestamps, start)
         last = bisect_right(timestamps, end)
         if limit is not None and last - first > limit:

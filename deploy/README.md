@@ -106,6 +106,10 @@ sudo journalctl -u chmi-radar-fetcher -u chmi-radar-api -n 40 --no-pager
 ss -ltn 'sport = :5000'
 ```
 
+The API also serves the image browser at `/` on port 5000. No second
+service is needed. Open the root page on an authorized machine and use
+**Latest** to check the latest frame of each product.
+
 Once the fetcher creates the image directories, check the listeners in
 the same shell on the VM. An empty list is normal until that interval is processed.
 
@@ -125,12 +129,15 @@ Stop the API and review routing, proxy and firewall settings if this happens.
 
 ## Upgrade
 
-Stop both services before replacing code or changing storage. From the
-updated project directory, reinstall, review the private config and restart.
+From the existing checkout, pull the new version, stop both services before
+replacing installed files, then reinstall and restart. The installer copies
+the browser files and preserves the installed configuration and systemd
+drop-ins. Omit the IP address on upgrades.
 
 ```sh
+git pull --ff-only
 sudo systemctl stop chmi-radar-fetcher chmi-radar-api
 sudo sh deploy/linux-install.sh
-sudoedit /etc/chmi-radar-data/config.ini
 sudo systemctl start chmi-radar-fetcher chmi-radar-api
+systemctl is-active chmi-radar-fetcher chmi-radar-api
 ```

@@ -1,12 +1,43 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 
 from backend.file_index import IndexUnavailable, TooManyImages, extract_timestamp_and_score
 from config import day_folder
 
 endpoints = Blueprint("endpoints", __name__)
+
+
+@endpoints.get("/")
+def browser():
+    response = current_app.make_response(render_template("browser.html"))
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    )
+    return response
+
+
+def image_index(datatype):
+    index = current_app.extensions["image_indexes"].get(datatype)
+    if index is None:
+        abort(404, f"Unknown data type '{datatype}'")
+    return index
+
+
+@endpoints.errorhandler(IndexUnavailable)
+def unavailable(error):
+    return "Image directory is temporarily unavailable; retry shortly", 503
+
+
+@endpoints.get("/api/<datatype>/latest")
+def latest_image(datatype):
+    record = image_index(datatype).latest()
+    if record is None:
+        abort(404, "No images available")
+    response = serve_file(datatype, record.filename)
+    response.cache_control.no_cache = True
+    return response
 
 
 def parse_isoformat_z(dt_str: str) -> datetime:
@@ -17,28 +48,30 @@ def parse_isoformat_z(dt_str: str) -> datetime:
 
 @endpoints.route("/api/<datatype>/list", methods=["GET"])
 def list_files(datatype):
-    index = current_app.extensions["image_indexes"].get(datatype)
-    if index is None:
-        abort(404, f"Unknown data type '{datatype}'")
+    index = image_index(datatype)
 
     start_str = request.args.get("start")
     end_str = request.args.get("end")
-    if not start_str or not end_str:
-        abort(400, "'start' and 'end' query parameters are required (ISO format)")
-
-    try:
-        start_dt = parse_isoformat_z(start_str)
-        end_dt = parse_isoformat_z(end_str)
-    except (ValueError, OverflowError):
-        abort(400, "Invalid ISO datetime format")
+    if request.args.get("day") == "latest" and start_str is None and end_str is None:
+        latest = index.latest()
+        if latest is None:
+            return jsonify([])
+        end_dt = latest.timestamp
+        start_dt = end_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        if not start_str or not end_str:
+            abort(400, "'start' and 'end' query parameters are required (ISO format)")
+        try:
+            start_dt = parse_isoformat_z(start_str)
+            end_dt = parse_isoformat_z(end_str)
+        except (ValueError, OverflowError):
+            abort(400, "Invalid ISO datetime format")
 
     limit = current_app.config["MAX_LIST_RESULTS"]
     try:
         records = index.between(start_dt, end_dt, limit=limit)
     except TooManyImages:
         abort(400, f"Request a shorter interval with at most {limit} images")
-    except IndexUnavailable:
-        abort(503, "Image directory is temporarily unavailable; retry shortly")
 
     results = []
     for record in records:

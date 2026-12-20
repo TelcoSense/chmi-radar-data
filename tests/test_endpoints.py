@@ -111,6 +111,50 @@ class EndpointTests(unittest.TestCase):
             "start": self.query["start"], "end": self.query["start"]
         }).status_code, 200)
 
+    def test_browser_and_assets_use_the_same_access_check_as_images(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"/static/browser.js", response.data)
+        self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
+        routes = ["/static/browser.js", "/static/browser.css", "/static/theme.js",
+                  "/static/ui/components.css", "/static/assets/telcosense-logo-v3.svg",
+                  "/static/assets/InterVariable.woff2", "/static/assets/ChivoMono.ttf"]
+        for path in routes:
+            with self.client.get(path) as asset:
+                self.assertEqual(asset.status_code, 200, path)
+        for path in routes + ["/", "/api/maxz/latest", "/api/maxz/list?day=latest"]:
+            denied = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
+            self.assertEqual(denied.status_code, 403, path)
+
+    def test_latest_uses_newest_utc_day_and_refreshes_when_due(self):
+        self.assertEqual(self.client.get("/api/maxz/latest").status_code, 404)
+        self.assertEqual(self.client.get("/api/maxz/list?day=latest").get_json(), [])
+        (self.directory / "radar_20251231235500.png").touch()
+        day = self.directory / "2026-01" / "01"
+        day.mkdir(parents=True)
+        (day / "radar_20260101000000_0.000.png").touch()
+        (day / "radar_20260101000500.png").write_bytes(b"latest")
+        self.app.extensions["image_indexes"]["maxz"]._next_refresh = 0
+        records = self.client.get("/api/maxz/list?day=latest").get_json()
+        self.assertEqual([item["timestamp"] for item in records], [
+            "2026-01-01T00:00:00+00:00", "2026-01-01T00:05:00+00:00"
+        ])
+        self.assertEqual(records[0]["rain_score"], 0)
+        self.assertNotIn("rain_score", records[1])
+        with self.client.get("/api/maxz/latest") as image:
+            self.assertEqual(image.data, b"latest")
+            self.assertTrue(image.cache_control.no_cache)
+            self.assertEqual(image.mimetype, "image/png")
+        self.assertEqual(self.client.get("/api/unknown/latest").status_code, 404)
+        self.app.config["MAX_LIST_RESULTS"] = 1
+        self.assertEqual(self.client.get("/api/maxz/list?day=latest").status_code, 400)
+
+    def test_latest_handles_unavailable_storage(self):
+        with patch("backend.file_index.os.scandir", side_effect=PermissionError("Offline")), \
+                self.assertLogs("backend.file_index", level="ERROR"):
+            self.assertEqual(self.client.get("/api/maxz/latest").status_code, 503)
+            self.assertEqual(self.client.get("/api/maxz/list?day=latest").status_code, 503)
+
     def test_links_outside_image_directory_are_excluded(self):
         name = "radar_20260101000000.png"
         with tempfile.TemporaryDirectory() as outside:

@@ -7,7 +7,7 @@ cors = CORS()
 
 
 def create_app(config=None):
-    app = Flask(__name__, static_folder=None)
+    app = Flask(__name__)
     from backend.file_index import FileIndex
     from config import check_mount, load_config, product_dirs
 

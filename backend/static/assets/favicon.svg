@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1552.178 1552.178" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;">
+  <g id="Aperture-symbol">
+    <path id="outer-aperture" d="M1175.035,1189.21c-107.033,103.36 -250.153,161.185 -398.946,161.185c-315.055,0 -574.306,-259.251 -574.306,-574.306c0,-212.057 117.45,-407.527 304.686,-507.082" style="fill:none;fill-rule:nonzero;stroke:#000;stroke-width:217.3px;" />
+    <path id="outer-signal-arc" d="M905.175,168.785c321.176,68.268 535.506,380.12 484.141,704.429" style="fill:none;fill-rule:nonzero;stroke:#000;stroke-width:124.17px;" />
+    <path id="inner-signal-arc" d="M856.768,396.524c200.735,42.668 334.691,237.575 302.588,440.268" style="fill:none;fill-rule:nonzero;stroke:#000;stroke-width:124.17px;" />
+    <circle id="center-dot" cx="776.089" cy="776.089" r="201.783" />
+  </g>
+</svg>

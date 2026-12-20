@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar images — TelcoSense</title>
+  <link rel="icon" href="/static/assets/favicon.svg">
+  <script src="/static/theme.js"></script>
+  <link rel="stylesheet" href="/static/ui/components.css">
+  <link rel="stylesheet" href="/static/browser.css">
+  <script type="module" src="/static/browser.js"></script>
+</head>
+<body>
+  <a class="skip" href="#viewer">Skip to image</a>
+  <header class="site-header">
+    <div class="inner container">
+      <a class="brand" href="/" aria-label="TelcoSense radar home">
+        <img src="/static/assets/telcosense-logo-v3.svg" alt="TelcoSense">
+      </a>
+      <label class="theme">Theme
+        <select id="theme" class="input">
+          <option value="system">System</option>
+          <option value="dark" selected>Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="container dashboard-page stack">
+    <div class="row between heading">
+      <h1>Radar images</h1>
+      <div class="calendar">
+        <label for="date">Date (UTC)</label>
+        <div class="date-step">
+          <button class="button" id="yesterday" aria-label="Previous day" title="Previous day" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <input type="date" class="input mono" id="date" required>
+          <button class="button" id="tomorrow" aria-label="Next day" title="Next day" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+        <button class="button primary" id="latest" title="Show the latest available image">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 2M4 13a8 8 0 0 0 15 2"/></svg>
+          Latest
+        </button>
+      </div>
+    </div>
+
+    <div class="tabs" role="group" aria-label="Radar product">
+      <button class="tab" data-product="maxz" aria-pressed="true">MAXZ</button>
+      <button class="tab" data-product="pseudocappi2km" aria-pressed="false">PseudoCAPPI 2 km</button>
+      <button class="tab" data-product="merge1h" aria-pressed="false">MERGE1H</button>
+    </div>
+    <noscript>Enable JavaScript to browse radar images.</noscript>
+    <div id="feedback" role="status" class="row">
+      <span id="message">Loading images…</span>
+      <button class="button" id="retry" hidden>Retry</button>
+    </div>
+
+    <div class="browser" id="browser" hidden>
+      <section id="viewer" tabindex="-1" aria-label="Radar image">
+        <div class="row between details">
+          <div class="row readings">
+            <time class="mono" id="timestamp"></time>
+            <span class="score">Rain score <output class="numeric" id="score" aria-live="off"></output></span>
+          </div>
+          <div class="row actions">
+            <a class="button" id="open" target="_blank" rel="noopener">
+              Open PNG
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg>
+            </a>
+            <a class="button" id="download" download title="Download PNG" aria-label="Download PNG">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            </a>
+          </div>
+        </div>
+        <div class="preview">
+          <img id="image" alt="">
+          <div id="image-error" role="alert" hidden>
+            Image unavailable
+            <button class="button" id="reload">Retry image</button>
+          </div>
+        </div>
+        <div class="time-track">
+          <button class="button" id="previous" title="Previous image" aria-label="Previous image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m14 0L9 12l10-7z"/></svg>
+          </button>
+          <button class="button primary" id="play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4v16l13-8z"/></svg>
+            <span>Play</span>
+          </button>
+          <button class="button" id="next" title="Next image" aria-label="Next image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l10 7-10 7z"/></svg>
+          </button>
+          <input type="range" min="0" step="1" id="timeline" aria-label="Image time">
+          <output class="numeric" id="position" for="timeline" aria-live="off"></output>
+        </div>
+      </section>
+      <section class="archive" aria-label="Available images">
+        <div class="row between column-header">
+          <span>Time (UTC)</span>
+          <span title="Fraction of visible pixels in the radar image">Rain score</span>
+        </div>
+        <div id="frames" role="group" aria-label="Choose an image"></div>
+      </section>
+    </div>
+
+    <footer class="row between caption">
+      <span>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
+      <span class="mono" id="filename"></span>
+    </footer>
+  </main>
+
+  <template id="frame">
+    <button class="frame">
+      <span class="mono"></span>
+      <progress max="1" aria-hidden="true"></progress>
+      <span class="numeric"></span>
+    </button>
+  </template>
+</body>
+</html>
