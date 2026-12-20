@@ -1,0 +1,129 @@
+"""Offline checks for the CHMI website raster feed and PNG archive."""
+
+import base64
+import importlib.util
+import io
+import json
+import tempfile
+import unittest
+from configparser import ConfigParser
+from pathlib import Path
+from unittest.mock import patch
+
+from config import TEMPERATURE_GRID, legend_bins, product_dirs
+
+HAS_DEPS = all(importlib.util.find_spec(name) for name in ("flask", "flask_cors", "PIL", "requests"))
+if HAS_DEPS:
+    import requests
+    from PIL import Image
+
+    import temperature
+    from backend import create_app
+
+
+def image_payload(size=(999, 571), color="#66BF20"):
+    stream = io.BytesIO()
+    Image.new("RGBA", size, color).save(stream, format="PNG")
+    return {"img": "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()}
+
+
+def response(body, status=200):
+    result = requests.Response()
+    result.status_code = status
+    result.raw = io.BytesIO(json.dumps(body).encode())
+    return result
+
+
+@unittest.skipUnless(HAS_DEPS, "Install requirements.txt for temperature checks")
+class TemperatureTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.settings = ConfigParser()
+        self.settings["storage"] = {"png_root": temp.name}
+        self.root = product_dirs(self.settings, "png")["temperature"]
+        self.root.mkdir()
+        self.session = requests.Session()
+        self.addCleanup(self.session.close)
+        self.manifest = {
+            "boundingBoxes": [{"id": "main", **TEMPERATURE_GRID}],
+            "layers": [
+                {"id": "layer_vector"},
+                {"id": "layer_rastr", "boundingBox": "main",
+                 "dataParts": [{"dataRef": ref} for ref in (
+                     "202612312350", "202701010000", "202701010000", "../", "202613311210"
+                 )]},
+            ],
+        }
+
+    def test_pending_newest_retries_and_serves_original_png_across_months(self):
+        self.assertNotIn("temperature", product_dirs(self.settings, "hdf"))
+        png = image_payload()
+        with patch.object(self.session, "get", side_effect=[
+            response(self.manifest), response(None, 204), response(png),
+            response(self.manifest), response(png), response(self.manifest)
+        ]) as get:
+            temperature.fetch_temperature(self.session, self.settings, self.root)
+            self.assertTrue((self.root / "2026-12/31/temperature_20261231235000.png").exists())
+            self.assertFalse((self.root / "2027-01").exists())
+            for _ in range(2):
+                temperature.fetch_temperature(self.session, self.settings, self.root)
+            self.assertEqual([call.args[0] for call in get.call_args_list], [
+                temperature.MAP_URL, temperature.IMAGE_BASE + "202701010000",
+                temperature.IMAGE_BASE + "202612312350", temperature.MAP_URL,
+                temperature.IMAGE_BASE + "202701010000", temperature.MAP_URL,
+            ])
+
+        with patch("config.load_config", return_value=self.settings):
+            client = create_app().test_client()
+        self.assertIn(b'data-product="temperature"', client.get("/").data)
+        records = client.get("/api/temperature/list?day=latest").json
+        self.assertEqual(records, [{
+            "timestamp": "2027-01-01T00:00:00+00:00",
+            "url": "/temperature/temperature_20270101000000.png",
+        }])
+        for url in (records[0]["url"], "/api/temperature/latest"):
+            with client.get(url) as result:
+                self.assertEqual(result.content_type, "image/png")
+                self.assertEqual(result.data, base64.b64decode(png["img"].split(",")[1]))
+            self.assertEqual(client.get(url, environ_overrides={"REMOTE_ADDR": "192.0.2.9"}).status_code, 403)
+
+    def test_invalid_images_do_not_enter_archive(self):
+        for invalid in (None, {}, {"img": "data:image/png;base64,!"}, image_payload((1, 1)),
+                        image_payload(color=(0, 0, 0, 0))):
+            with self.subTest(payload=str(invalid)[:25]), self.assertRaises((ValueError, OSError)):
+                temperature.decode_png(invalid)
+        with patch.object(self.session, "get", side_effect=[
+            response(self.manifest), response({"img": "bad"}), response(None, 404),
+        ]), self.assertLogs(level="WARNING"):
+            temperature.fetch_temperature(self.session, self.settings, self.root)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_checks_bounds_and_mount_before_downloading_images(self):
+        self.manifest["boundingBoxes"][0]["xmin"] += 1
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            temperature.observation_times(self.manifest)
+        self.settings["storage"]["required_mount"] = str(self.root / "unmounted")
+        with patch.object(self.session, "get") as get, self.assertRaises(RuntimeError):
+            temperature.fetch_temperature(self.session, self.settings, self.root)
+        get.assert_not_called()
+
+    def test_bounded_backfill_and_interrupted_write(self):
+        with patch.object(temperature, "BATCH_SIZE", 1), patch.object(self.session, "get", side_effect=[
+            response(self.manifest), response(image_payload())
+        ]) as get:
+            temperature.fetch_temperature(self.session, self.settings, self.root)
+            self.assertEqual(get.call_count, 2)
+        with patch.object(self.session, "get", side_effect=[
+            response(self.manifest), response(image_payload())
+        ]), patch.object(Path, "replace", side_effect=OSError), self.assertRaises(OSError):
+            temperature.fetch_temperature(self.session, self.settings, self.root)
+        self.assertEqual(list((self.root / "2026-12/31").iterdir()), [])
+
+    def test_temperature_legend(self):
+        bins = dict(legend_bins("temperature"))
+        self.assertEqual(len(bins), 45)
+        self.assertEqual(bins[-50], "#FFFFFF")
+        self.assertEqual(bins[-2], "#00FCFF")
+        self.assertEqual(bins[0], "#66BF20")
+        self.assertEqual(bins[46], "#FFCCE2")

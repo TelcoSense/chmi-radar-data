@@ -3,7 +3,27 @@ from configparser import ConfigParser
 from datetime import datetime
 from pathlib import Path
 
-PRODUCTS = ("pseudocappi2km", "maxz", "merge1h")
+RADAR_PRODUCTS = ("pseudocappi2km", "maxz", "merge1h")
+PRODUCTS = (*RADAR_PRODUCTS, "temperature")
+
+# CHMI aktualni-teplota, layer_rastr, bounding box "main" in lon/lat.
+TEMPERATURE_GRID = {
+    "width": 999, "height": 571,
+    "xmin": 12.0463620492449, "ymin": 48.4957531823392,
+    "xmax": 18.9790171144352, "ymax": 51.0564028266163,
+}
+
+# CHMI lg_img scale, cold to warm. The outer bins span -50..-40 and 46..60 °C.
+TEMPERATURE_COLORS = (
+    "#FFFFFF", "#F4F7F7", "#DAE5E5", "#C1D3D3", "#A7C1C1", "#8EAEAE",
+    "#A69AAE", "#8E8094", "#76657A", "#5D4A5F", "#453045", "#320057",
+    "#3F0B81", "#4C16AB", "#5A22D5", "#672DFF", "#0051FF", "#007CFF",
+    "#00A7FF", "#00D1FF", "#00FCFF", "#66BF20", "#86CD20", "#A5DA20",
+    "#C4E820", "#E4F520", "#FFFF80", "#FFE660", "#FFCD40", "#FFB320",
+    "#FF9A00", "#FF6E00", "#EE5200", "#DD3700", "#CD1C00", "#BC0000",
+    "#950021", "#AF004A", "#CA0074", "#E4009D", "#FF00C7", "#FF6AE2",
+    "#FF8BE2", "#FFABE2", "#FFCCE2",
+)
 
 
 def load_config():
@@ -24,7 +44,8 @@ def check_mount(config):
 def product_dirs(config, kind):
     root = Path(config.get("storage", f"{kind}_root", fallback=".")).resolve()
     suffix = "_png" if kind == "png" else ""
-    return {name: root / (name + suffix) for name in PRODUCTS}
+    products = PRODUCTS if kind == "png" else RADAR_PRODUCTS
+    return {name: root / (name + suffix) for name in products}
 
 
 def day_folder(timestamp: datetime) -> Path:
@@ -73,6 +94,8 @@ PRECIP_LEVELS = [
 
 def legend_bins(product):
     """Return the lower bound and original PNG color of each displayed bin."""
+    if product == "temperature":
+        return list(zip([-50, *range(-40, 47, 2)], TEMPERATURE_COLORS, strict=True))
     if product == "merge1h":
         # BoundaryNorm with 15 boundaries and 15 colors skips the penultimate
         # color. The last interval and the clipped overflow share white.

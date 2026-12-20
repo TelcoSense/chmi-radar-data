@@ -1,26 +1,36 @@
 // CHMI ODIM /where for MAXZ, PseudoCAPPI 2 km and MERGE1H. The negated
 // Mercator false offsets give the upper-left pixel EDGE in EPSG:3857 metres.
 // Rows run south from there. Use projected distances, not linear latitude.
-const width = 598;
-const height = 378;
-const west = 1254222.15;
-const north = 6702777.85;
-const spacing = 1555.7;
+const radar = {
+  width: 598, height: 378, west: 1254222.15, north: 6702777.85,
+  spanX: 598 * 1555.7, spanY: 378 * 1555.7
+};
 const world = 2 * Math.PI * 6378137;
 const tileSize = 256;
 
-export function tileWindow(zoom) {
-  const scale = tileSize * 2 ** zoom / world;
+function temperatureGrid(bounds) {
+  const x = lon => lon / 360 * world;
+  const y = lat => Math.asinh(Math.tan(lat * Math.PI / 180)) * 6378137;
   return {
-    x: (world / 2 + west) * scale,
-    y: (world / 2 - north) * scale,
-    width: width * spacing * scale,
-    height: height * spacing * scale
+    width: bounds.width, height: bounds.height,
+    west: x(bounds.xmin), north: y(bounds.ymax),
+    spanX: x(bounds.xmax) - x(bounds.xmin),
+    spanY: y(bounds.ymax) - y(bounds.ymin)
   };
 }
 
-async function drawMap(canvas, zoom) {
-  const crop = tileWindow(zoom);
+export function tileWindow(zoom, grid = radar) {
+  const scale = tileSize * 2 ** zoom / world;
+  return {
+    x: (world / 2 + grid.west) * scale,
+    y: (world / 2 - grid.north) * scale,
+    width: grid.spanX * scale,
+    height: grid.spanY * scale
+  };
+}
+
+async function drawMap(grid, zoom) {
+  const crop = tileWindow(zoom, grid);
   const left = Math.floor(crop.x / tileSize);
   const top = Math.floor(crop.y / tileSize);
   const right = Math.ceil((crop.x + crop.width) / tileSize);
@@ -43,13 +53,15 @@ async function drawMap(canvas, zoom) {
     }
   }
   await Promise.all(tiles);
-  // Preserve the exact radar aspect ratio at double resolution for labels.
-  canvas.width = width * 2;
-  canvas.height = height * 2;
+  // Keep each grid's crop separate while switching products mid-load.
+  const canvas = document.createElement("canvas");
+  canvas.width = grid.width * 2;
+  canvas.height = grid.height * 2;
   canvas.getContext("2d").drawImage(
     mosaic, crop.x - left * tileSize, crop.y - top * tileSize, crop.width, crop.height,
     0, 0, canvas.width, canvas.height
   );
+  return canvas;
 }
 
 export function bindMap(image) {
@@ -59,7 +71,10 @@ export function bindMap(image) {
   const value = document.getElementById("opacity-value");
   const status = document.getElementById("map-status");
   const attribution = document.getElementById("attribution");
-  let state = "idle";
+  const temperature = temperatureGrid(JSON.parse(canvas.dataset.temperatureGrid));
+  const maps = new Map();
+  let grid = radar;
+  let displayed;
 
   try {
     toggle.checked = localStorage.getItem("telcosense.radar.map") !== "off";
@@ -72,15 +87,24 @@ export function bindMap(image) {
   }
 
   function updateMap() {
-    const compatible = image.naturalWidth === width && image.naturalHeight === height;
+    const compatible = image.naturalWidth === grid.width && image.naturalHeight === grid.height;
     const enabled = toggle.checked && !image.hidden && compatible;
-    if (enabled && state === "idle") {
-      state = "loading";
-      const size = Math.min(image.clientWidth, image.clientHeight * width / height);
-      drawMap(canvas, size < 530 ? 6 : 7).then(
-        () => { state = "ready"; updateMap(); },
-        () => { state = "failed"; updateMap(); }
+    let map = maps.get(grid);
+    if (enabled && !map) {
+      map = { state: "loading" };
+      maps.set(grid, map);
+      const size = Math.min(image.clientWidth, image.clientHeight * grid.width / grid.height);
+      drawMap(grid, size < 530 ? 6 : 7).then(
+        result => { map.canvas = result; map.state = "ready"; updateMap(); },
+        () => { map.state = "failed"; updateMap(); }
       );
+    }
+    const state = map?.state;
+    if (enabled && state === "ready" && displayed !== map) {
+      canvas.width = map.canvas.width;
+      canvas.height = map.canvas.height;
+      canvas.getContext("2d").drawImage(map.canvas, 0, 0);
+      displayed = map;
     }
     canvas.hidden = attribution.hidden = opacity.disabled = !enabled || state !== "ready";
     status.textContent = "";
@@ -94,7 +118,7 @@ export function bindMap(image) {
   image.addEventListener("error", updateMap);
   opacity.addEventListener("input", updateOpacity);
   toggle.addEventListener("change", () => {
-    if (state === "failed") state = "idle";
+    if (maps.get(grid)?.state === "failed") maps.delete(grid);
     updateMap();
   });
   for (const control of [toggle, opacity]) {
@@ -105,4 +129,12 @@ export function bindMap(image) {
       } catch { /* Keep the controls usable when storage is disabled. */ }
     });
   }
+  return product => {
+    const next = product === "temperature" ? temperature : radar;
+    if (next === grid) return;
+    grid = next;
+    canvas.hidden = attribution.hidden = opacity.disabled = true;
+    status.textContent = "";
+    updateOpacity();
+  };
 }

@@ -5,12 +5,14 @@ import time
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from threading import Thread
 
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
-from config import CAPPI_RAW_MIN, PRODUCTS, check_mount, day_folder, load_config, product_dirs
+from config import CAPPI_RAW_MIN, RADAR_PRODUCTS, check_mount, day_folder, load_config, product_dirs
 from conversions import hdf_to_png, merge1h_to_png
+from temperature import poll_temperature
 
 FEED_URL = "https://opendata.chmi.cz/meteorology/weather/radar/composite/{}/hdf5/"
 
@@ -178,8 +180,10 @@ def main(check_every, settings):
         folder.mkdir(exist_ok=True)
 
     logging.info("Started CHMI radar data fetcher (interval: %d s)", check_every)
+    Thread(target=poll_temperature, args=(settings, png_dirs["temperature"]),
+           name="temperature", daemon=True).start()
     while True:
-        for product in PRODUCTS:
+        for product in RADAR_PRODUCTS:
             check_mount(settings)
             fetch_product(product, raw_dirs[product], png_dirs[product])
         sleep_until_next_interval(check_every)

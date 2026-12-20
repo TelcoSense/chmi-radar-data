@@ -6,6 +6,7 @@ merge1h/
 merge1h_png/
 pseudocappi2km/
 pseudocappi2km_png/
+temperature_png/
 
 *.log
 config.ini

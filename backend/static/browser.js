@@ -6,7 +6,7 @@ const day = $("date");
 const slider = $("timeline");
 const list = $("frames");
 const image = $("image");
-bindMap(image);
+const setMapProduct = bindMap(image);
 let product = "maxz";
 let frames = [];
 let selected = -1;
@@ -52,7 +52,7 @@ function selectFrame(index) {
   $("filename").textContent = frame.url.split("/").pop();
   $("image-error").hidden = true;
   image.alt = document.querySelector('[data-product][aria-pressed="true"]').textContent
-    + " radar image for " + day.value + " at " + time;
+    + " image for " + day.value + " at " + time;
   image.hidden = false;
   image.src = frame.url;
 }
@@ -64,7 +64,8 @@ function renderFrames() {
     const row = $("frame").content.firstElementChild.cloneNode(true);
     row.dataset.index = i;
     row.firstElementChild.textContent = timeOf(frame);
-    row.lastElementChild.textContent = scoreOf(frame);
+    if (product === "temperature") row.lastElementChild.hidden = true;
+    else row.lastElementChild.textContent = scoreOf(frame);
     const bar = row.querySelector("progress");
     if (frame.rain_score == null) bar.hidden = true;
     else bar.value = frame.rain_score;
@@ -96,11 +97,18 @@ async function load(date = "", targetTime = "") {
   const { signal } = request;
   pause();
   latest = !date;
+  const temperature = product === "temperature";
+  setMapProduct(product);
+  $("heading").textContent = temperature ? "Air temperature" : "Radar images";
+  $("temperature-source").hidden = !temperature;
+  for (const element of document.querySelectorAll("[data-radar]")) {
+    element.hidden = temperature;
+  }
   for (const scale of document.querySelectorAll("[data-legend]")) {
     scale.hidden = scale.dataset.legend !== product;
   }
-  $("legend-title").textContent = product === "merge1h"
-    ? "1-hour precipitation (mm)" : "Reflectivity (dBZ)";
+  $("legend-title").textContent = temperature ? "Air temperature at 2 m (°C)"
+    : product === "merge1h" ? "1-hour precipitation (mm)" : "Reflectivity (dBZ)";
   frames = [];
   selected = -1;
   setDate(date || today());
@@ -126,7 +134,7 @@ async function load(date = "", targetTime = "") {
     const match = targetTime ? frames.findIndex(frame => timeOf(frame) >= targetTime) : -1;
     selectFrame(match >= 0 ? match : frames.length - 1);
   } catch {
-    if (!signal.aborted) showMessage("Could not load radar images.", true);
+    if (!signal.aborted) showMessage("Could not load images.", true);
   }
 }
 

@@ -67,6 +67,15 @@ main { padding-bottom: var(--s6); }
 }
 .scale svg { margin-bottom: var(--s1); }
 .scale span:last-child svg { border: 1px solid var(--border-control); }
+.scale[data-legend="temperature"] {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+}
+.scale[data-legend="temperature"] span span {
+  display: block;
+  width: 4ch;
+  margin-left: -2ch;
+}
 .time-track .button { min-inline-size: auto; }
 #play { min-inline-size: 6rem; }
 #play svg { fill: currentColor; stroke: none; }
@@ -144,7 +153,7 @@ footer { overflow-wrap: anywhere; }
   .calendar label { grid-column: 1 / -1; }
   .date-step .input { min-width: 0; flex: 1; padding-inline: var(--s1); }
   .tabs { gap: 0; flex-wrap: wrap; }
-  .tab { flex: 1; padding-inline: var(--s1); }
+  .tab { flex: 1 1 50%; padding-inline: var(--s1); }
   .details, .time-track { padding: var(--s2); gap: var(--s2); }
   .legend { padding: var(--s2) var(--s2) 0; }
   .map-controls, .opacity { flex-wrap: wrap; gap: var(--s1); }

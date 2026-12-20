@@ -1,17 +1,12 @@
 # chmi-radar-data
 
-Radar data scraping tools and a simple radar data image server.
+Archive and browse ČHMÚ radar and air temperature images.
 
 ## Overview
 
-This repository contains tools for downloading and processing radar data provided by the Czech Hydrometeorological Institute, along with a lightweight image server for serving preprocessed radar products. The project is intended for research, experimentation, and integration into larger meteorological or hydrological analysis pipelines.
-
-## Contents
-
-- Radar data scraping and download utilities
-- Basic preprocessing and file organization
-- Simple image-serving backend for radar products
-- Supporting scripts and helpers
+The fetcher converts Czech Hydrometeorological Institute radar products to
+PNG and saves the institute's interpolated temperature images. The browser
+and HTTP API use the same local archive.
 
 ## Linux VM and storage
 
@@ -28,11 +23,29 @@ the UTC observation timestamp for both paths, for example
 `maxz/2026-12/20/*.hdf` and `maxz_png/2026-12/20/*.png`. Existing flat
 files remain readable. Image URLs do not depend on the directory layout.
 
+## Air temperature
+
+The **Temperature** tab shows [ČHMÚ's interpolated air temperature at 2 m](https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota).
+Station observations are taken every 10 minutes. The images can arrive later.
+Each PNG encodes temperature bands for visual comparison. Exact station
+readings and ALADIN forecasts are outside the scope of this archive.
+
+The fetcher polls the [public website map feed](https://data-provider.chmi.cz/api/map/init/aktualni-pocasi.aktualni-teplota)
+every five minutes in a separate thread. It checks up to 12 missing frames
+per poll, newest first, from the site's rolling two-day timeline. The
+website feed may change independently of the radar open-data service.
+Already archived files stay available during upstream outages.
+
+The original transparent PNGs go under
+`png_root/temperature_png/YYYY-MM/DD/temperature_YYYYMMDDHHMMSS.png` in UTC.
+This product has no HDF file or rain score. For the latest image use
+[`/api/temperature/latest`](http://localhost:5000/api/temperature/latest).
+
 ## Image browser
 
 Open [the image browser](http://localhost:5000/) on the server or use the
 same port and root path on an authorized client. Choose MAXZ, PseudoCAPPI
-2 km or MERGE1H. The browser starts on the newest available MAXZ frame.
+2 km, MERGE1H or Temperature. The browser starts on the newest available MAXZ frame.
 Pick a UTC date, select a time from the list, or play the day's images in
 order. **Latest** returns to the newest frame for the selected product.
 **Open PNG** and the download button use the original transparent image.
@@ -41,15 +54,17 @@ order. **Latest** returns to the newest frame for the selected product.
 base layer. The browser requests the visible tiles directly from
 `tile.openstreetmap.org` and reuses the map during playback. This sends the
 client's IP address and the page origin to the tile service. Switch the map
-off for local-only viewing. The browser remembers the switch and radar opacity
-on this device. If tiles fail to load, the original radar remains visible.
+off for local-only viewing. The browser remembers the switch and image opacity
+on this device. If tiles fail to load, the original image remains visible.
 
-The map uses the shared [CHMI composite grid](https://opendata.chmi.cz/meteorology/weather/radar/radar_popis_cz.pdf#page=19).
+Radar layers use the shared [CHMI composite grid](https://opendata.chmi.cz/meteorology/weather/radar/radar_popis_cz.pdf#page=19).
 The ODIM HDF5 `/where` metadata places the upper-left edge at
 (1254222.15, 6702777.85) in EPSG:3857 metres. The grid is 598 × 378
 with a projected spacing of 1555.7 metres along both axes. The viewer crops
-tiles to these edges and scales both layers together. Other image sizes
-display without a map.
+tiles to these edges and scales both layers together. Temperature uses
+the 999 × 571 raster's own geographic bounds projected into Web Mercator.
+Hover over a temperature color to see its range in °C. Images with
+unexpected dimensions display without a map.
 
 Legend values mark the lower bound of each PNG color. MAXZ starts at
 4 dBZ and PseudoCAPPI at 7 dBZ after the weak-echo cutoff. MERGE1H shows
@@ -64,7 +79,7 @@ are included alongside the fonts in `backend/static/assets`.
 
 ## Image API
 
-For `maxz`, `pseudocappi2km` or `merge1h`, use `/api/<datatype>/latest`
+For `maxz`, `pseudocappi2km`, `merge1h` or `temperature`, use `/api/<datatype>/latest`
 to fetch the newest PNG directly, or `/api/<datatype>/list?day=latest` to
 list its UTC day. An empty archive returns HTTP 404 for the PNG and an empty
 array for the list.

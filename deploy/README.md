@@ -77,6 +77,11 @@ Pre-existing PNGs must be readable by the shared group, with search permission
 on all parent directories. The first run may download thousands of files.
 Raw files and PNGs are kept indefinitely. Monitor shared disk space.
 
+The fetcher also needs HTTPS access to `data-provider.chmi.cz` for the
+temperature overlays. It creates `temperature_png/YYYY-MM/DD/` under
+`png_root`. Existing VM installations need no extra directory permissions,
+configuration changes or services.
+
 ## Check the network and start
 
 Port 5000 must be free on the configured addresses. To change the VM's
@@ -143,4 +148,11 @@ sudo systemctl stop chmi-radar-fetcher chmi-radar-api
 sudo sh deploy/linux-install.sh
 sudo systemctl start chmi-radar-fetcher chmi-radar-api
 systemctl is-active chmi-radar-fetcher chmi-radar-api
+```
+
+Check the **Temperature** tab at `http://localhost:5000/` or run the
+following on the VM. The list can be empty until the first PNG arrives.
+
+```sh
+curl --noproxy '*' -fsS 'http://127.0.0.1:5000/api/temperature/list?day=latest'
 ```

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from config import PRODUCTS, legend_bins, load_config, product_dirs
+from config import RADAR_PRODUCTS, legend_bins, load_config, product_dirs
 
 
 HAS_DEPS = all(importlib.util.find_spec(name) for name in (
@@ -85,7 +85,7 @@ class StorageTests(unittest.TestCase):
         client = create_app().test_client()
         dates = {"20261231235500": "2026-12/31", "20270101000000": "2027-01/01"}
         links = [f"https://example.org/radar_{ts}.hdf" for ts in dates]
-        for product in PRODUCTS:
+        for product in RADAR_PRODUCTS:
             with self.subTest(product=product), patch.object(fetcher, "get_file_links", return_value=links), \
                     patch.object(fetcher.session, "get") as get:
                 get.return_value.__enter__.return_value.iter_content.return_value = [fixture.read_bytes()]

@@ -29,7 +29,7 @@
 
   <main class="container dashboard-page stack">
     <div class="row between heading">
-      <h1>Radar images</h1>
+      <h1 id="heading">Radar images</h1>
       <div class="calendar">
         <label for="date">Date (UTC)</label>
         <div class="date-step">
@@ -48,10 +48,11 @@
       </div>
     </div>
 
-    <div class="tabs" role="group" aria-label="Radar product">
+    <div class="tabs" role="group" aria-label="Weather product">
       <button class="tab" data-product="maxz" aria-pressed="true">MAXZ</button>
       <button class="tab" data-product="pseudocappi2km" aria-pressed="false">PseudoCAPPI 2 km</button>
       <button class="tab" data-product="merge1h" aria-pressed="false">MERGE1H</button>
+      <button class="tab" data-product="temperature" aria-pressed="false">Temperature</button>
     </div>
     <noscript>Enable JavaScript to browse radar images.</noscript>
     <div id="feedback" role="status" class="row">
@@ -60,17 +61,17 @@
     </div>
 
     <div class="browser" id="browser" hidden>
-      <section id="viewer" tabindex="-1" aria-label="Radar image">
+      <section id="viewer" tabindex="-1" aria-label="Weather image">
         <div class="row between details">
           <div class="row readings">
             <time class="mono" id="timestamp"></time>
-            <span class="score">Rain score <output class="numeric" id="score" aria-live="off"></output></span>
+            <span class="score" data-radar>Rain score <output class="numeric" id="score" aria-live="off"></output></span>
           </div>
           <div class="row map-controls">
             <label class="choice" title="Load the basemap from OpenStreetMap">
               <input id="map-toggle" type="checkbox" role="switch" checked> Map
             </label>
-            <label class="opacity">Radar opacity
+            <label class="opacity">Opacity
               <input id="opacity" type="range" min="0" max="100" step="5" value="80">
               <output class="numeric" for="opacity" id="opacity-value">80%</output>
             </label>
@@ -86,7 +87,7 @@
           </div>
         </div>
         <div class="preview">
-          <canvas id="basemap" aria-hidden="true" hidden></canvas>
+          <canvas id="basemap" data-temperature-grid='{{ temperature_grid|tojson }}' aria-hidden="true" hidden></canvas>
           <img id="image" alt="">
           <div id="image-error" role="alert" hidden>
             Image unavailable
@@ -103,10 +104,18 @@
           {% for product, bins in legends.items() %}
           <div class="scale mono" data-legend="{{ product }}" aria-label="Color thresholds" hidden>
             {% for level, color in bins %}
+            {% if product == "temperature" %}
+            {% set upper = bins[loop.index][0] if not loop.last else 60 %}
+            <span title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
+              <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
+              {% if level % 10 == 0 and not loop.first %}<span>{{ level }}</span>{% endif %}
+            </span>
+            {% else %}
             <span>
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
               {{ "%g"|format(level) }}{% if loop.last %}+{% endif %}
             </span>
+            {% endif %}
             {% endfor %}
           </div>
           {% endfor %}
@@ -129,14 +138,15 @@
       <section class="archive" aria-label="Available images">
         <div class="row between column-header">
           <span>Time (UTC)</span>
-          <span title="Fraction of visible pixels in the radar image">Rain score</span>
+          <span data-radar title="Fraction of visible pixels in the radar image">Rain score</span>
         </div>
         <div id="frames" role="group" aria-label="Choose an image"></div>
       </section>
     </div>
 
     <footer class="row between caption">
-      <span>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
+      <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
+      <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
       <span class="mono" id="filename"></span>
     </footer>
   </main>

@@ -55,7 +55,7 @@ fi
 python3 -m venv "$root/.venv"
 "$root/.venv/bin/python" -m pip install -r requirements.txt
 "$root/.venv/bin/python" -m pip check
-install -m 0644 config.py conversions.py radar_data_fetching.py serve.py "$root/"
+install -m 0644 config.py conversions.py radar_data_fetching.py temperature.py serve.py "$root/"
 install -m 0644 backend/*.py "$root/backend/"
 for folder in templates static static/ui static/assets; do
     install -d -m 0755 -o root -g root "$root/backend/$folder"
