@@ -16,7 +16,8 @@ from config import TEMPERATURE_GRID, check_mount, day_folder
 MAP_URL = "https://data-provider.chmi.cz/api/map/init/aktualni-pocasi.aktualni-teplota"
 IMAGE_BASE = "https://data-provider.chmi.cz/api/data/klima/operativni-img/aktualni-teplota/"
 PNG_PREFIX = "data:image/png;base64,"
-POLL_SECONDS = 300
+POLL_SECONDS = 60
+BACKFILL_SECONDS = 300
 BATCH_SIZE = 12
 
 
@@ -69,9 +70,12 @@ def decode_png(payload):
     return data
 
 
-def fetch_temperature(session, settings, root):
+def fetch_temperature(session, settings, root, *, backfill=True):
     check_mount(settings)
     timestamps = observation_times(read_json(session, MAP_URL))
+    if not backfill:
+        # A new timestamp may be listed while the preceding PNG is still pending.
+        timestamps = timestamps[:2]
     attempts = 0
     for timestamp in timestamps:
         day = root / day_folder(timestamp)
@@ -110,9 +114,14 @@ def fetch_temperature(session, settings, root):
 def poll_temperature(settings, root):
     # Independent session and schedule so a website outage cannot stall radar.
     with requests.Session() as session:
+        next_backfill = 0
         while True:
             try:
-                fetch_temperature(session, settings, root)
+                now = time.monotonic()
+                backfill = now >= next_backfill
+                if backfill:
+                    next_backfill = now + BACKFILL_SECONDS
+                fetch_temperature(session, settings, root, backfill=backfill)
             except Exception:
                 logging.exception("CHMI temperature poll failed")
             time.sleep(POLL_SECONDS)

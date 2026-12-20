@@ -31,8 +31,9 @@ Each PNG encodes temperature bands for visual comparison. Exact station
 readings and ALADIN forecasts are outside the scope of this archive.
 
 The fetcher polls the [public website map feed](https://data-provider.chmi.cz/api/map/init/aktualni-pocasi.aktualni-teplota)
-every five minutes in a separate thread. It checks up to 12 missing frames
-per poll, newest first, from the site's rolling two-day timeline. The
+every minute in a separate thread for the two newest observation times.
+At startup and every five minutes it also checks up to 12 missing frames,
+newest first, from the site's rolling two-day timeline. The
 website feed may change independently of the radar open-data service.
 Already archived files stay available during upstream outages.
 
@@ -47,7 +48,9 @@ Open [the image browser](http://localhost:5000/) on the server or use the
 same port and root path on an authorized client. Choose MAXZ, PseudoCAPPI
 2 km, MERGE1H or Temperature. The browser starts on the newest available MAXZ frame.
 Pick a UTC date, select a time from the list, or play the day's images in
-order. **Latest** returns to the newest frame for the selected product.
+order. **Latest** follows the newest frame, checking the local API every
+30 seconds while the tab is visible. Selecting a date or frame or starting
+playback stops automatic updates until you click **Latest** again.
 **Open PNG** and the download button use the original transparent image.
 
 **Map** shows a muted [OpenStreetMap](https://www.openstreetmap.org/copyright)

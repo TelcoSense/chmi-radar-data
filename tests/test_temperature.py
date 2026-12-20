@@ -99,6 +99,30 @@ class TemperatureTests(unittest.TestCase):
             temperature.fetch_temperature(self.session, self.settings, self.root)
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_quick_poll_retries_recent_images_without_repeating_backfill(self):
+        self.manifest["layers"][1]["dataParts"].append({"dataRef": "202612312340"})
+        with patch.object(self.session, "get", side_effect=[
+            response(self.manifest), response(None, 204), response(image_payload()),
+            response(self.manifest), response(image_payload()),
+        ]) as get:
+            for _ in range(2):
+                temperature.fetch_temperature(self.session, self.settings, self.root, backfill=False)
+        self.assertEqual([call.args[0] for call in get.call_args_list], [
+            temperature.MAP_URL, temperature.IMAGE_BASE + "202701010000",
+            temperature.IMAGE_BASE + "202612312350", temperature.MAP_URL,
+            temperature.IMAGE_BASE + "202701010000",
+        ])
+
+    def test_temperature_schedule(self):
+        with patch.object(temperature, "fetch_temperature") as fetch, \
+                patch.object(temperature.time, "monotonic", side_effect=[0, 60, 120, 180, 240, 300]), \
+                patch.object(temperature.time, "sleep", side_effect=[None] * 5 + [StopIteration]) as sleep:
+            with self.assertRaises(StopIteration):
+                temperature.poll_temperature(self.settings, self.root)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [60] * 6)
+        self.assertEqual([call.kwargs["backfill"] for call in fetch.call_args_list],
+                         [True, False, False, False, False, True])
+
     def test_checks_bounds_and_mount_before_downloading_images(self):
         self.manifest["boundingBoxes"][0]["xmin"] += 1
         with self.assertRaisesRegex(ValueError, "bounds"):

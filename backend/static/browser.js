@@ -13,6 +13,7 @@ let selected = -1;
 let playback;
 let request;
 let latest = true;
+let refreshTimer;
 
 const timeOf = frame => frame.timestamp.slice(11, 16);
 const scoreOf = frame => frame.rain_score?.toFixed(3) ?? "No data";
@@ -91,12 +92,7 @@ function setDate(value) {
   $("tomorrow").disabled = !value || value >= day.max;
 }
 
-async function load(date = "", targetTime = "") {
-  request?.abort();
-  request = new AbortController();
-  const { signal } = request;
-  pause();
-  latest = !date;
+function prepareView(date) {
   const temperature = product === "temperature";
   setMapProduct(product);
   $("heading").textContent = temperature ? "Air temperature" : "Radar images";
@@ -113,6 +109,18 @@ async function load(date = "", targetTime = "") {
   selected = -1;
   setDate(date || today());
   showMessage("Loading images…");
+}
+
+async function load({ date = "", targetTime = "", background = false } = {}) {
+  clearTimeout(refreshTimer);
+  request?.abort();
+  request = new AbortController();
+  const { signal } = request;
+  if (!background) {
+    pause();
+    latest = !date;
+    prepareView(date);
+  }
   const query = date
     ? new URLSearchParams({ start: date + "T00:00:00Z", end: date + "T23:59:59Z" })
     : "day=latest";
@@ -120,12 +128,15 @@ async function load(date = "", targetTime = "") {
     const response = await fetch("/api/" + product + "/list?" + query, { signal, cache: "no-store" });
     if (!response.ok) throw new Error();
     const records = await response.json();
-    if (signal.aborted) return;
+    if (signal.aborted || (background && !latest)) return;
     if (!records.length) {
+      if (frames.length) return;
       showMessage(date ? "No images for this date. Choose another day or select Latest."
         : "No images available for this product yet.", true);
       return;
     }
+    if (background && records.length === frames.length &&
+        records.every((record, i) => record.url === frames[i].url)) return;
     frames = records;
     setDate(frames[0].timestamp.slice(0, 10));
     renderFrames();
@@ -134,8 +145,14 @@ async function load(date = "", targetTime = "") {
     const match = targetTime ? frames.findIndex(frame => timeOf(frame) >= targetTime) : -1;
     selectFrame(match >= 0 ? match : frames.length - 1);
   } catch {
-    if (!signal.aborted) showMessage("Could not load images.", true);
+    if (!signal.aborted && !frames.length) showMessage("Could not load images.", true);
+  } finally {
+    if (!signal.aborted && latest) refreshTimer = setTimeout(refreshLatest, 30000);
   }
+}
+
+function refreshLatest() {
+  if (latest && !document.hidden) load({ background: true });
 }
 
 function browse(index) {
@@ -151,10 +168,10 @@ image.addEventListener("error", () => {
   $("image-error").hidden = false;
 });
 $("reload").onclick = () => selectFrame(selected);
-$("retry").onclick = () => load(latest ? "" : day.value);
+$("retry").onclick = () => load({ date: latest ? "" : day.value });
 $("latest").onclick = () => load();
 day.onchange = () => {
-  if (day.value && day.validity.valid) load(day.value);
+  if (day.value && day.validity.valid) load({ date: day.value });
 };
 day.onblur = () => {
   if (!day.validity.valid) setDate(frames[0]?.timestamp.slice(0, 10) ?? today());
@@ -163,7 +180,7 @@ function changeDay(delta) {
   const date = day.valueAsDate;
   if (!date) return;
   date.setUTCDate(date.getUTCDate() + delta);
-  load(date.toISOString().slice(0, 10));
+  load({ date: date.toISOString().slice(0, 10) });
 }
 $("yesterday").onclick = () => changeDay(-1);
 $("tomorrow").onclick = () => changeDay(1);
@@ -174,7 +191,8 @@ for (const tab of products) {
     product = tab.dataset.product;
     for (const other of products) other.setAttribute("aria-pressed", other === tab);
     const time = frames[selected] ? timeOf(frames[selected]) : "";
-    load(latest ? "" : day.value, latest ? "" : time);
+    if (latest) load();
+    else load({ date: day.value, targetTime: time });
   };
 }
 list.onclick = event => {
@@ -195,5 +213,6 @@ $("play").onclick = () => {
 };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
+  else refreshLatest();
 });
 load();
