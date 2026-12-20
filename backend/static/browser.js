@@ -16,7 +16,13 @@ let latest = true;
 let refreshTimer;
 
 const timeOf = frame => frame.timestamp.slice(11, 16);
-const scoreOf = frame => frame.rain_score?.toFixed(3) ?? "No data";
+const temperatureBins = Array.from(document.querySelectorAll("[data-level]")).reverse();
+function scoreOf(frame) {
+  if (product === "temperature") {
+    return frame.median_temperature_c == null ? "—" : "≈ " + frame.median_temperature_c + " °C";
+  }
+  return frame.rain_score?.toFixed(3) ?? "No data";
+}
 const today = () => new Date().toISOString().slice(0, 10);
 
 function pause() {
@@ -65,10 +71,13 @@ function renderFrames() {
     const row = $("frame").content.firstElementChild.cloneNode(true);
     row.dataset.index = i;
     row.firstElementChild.textContent = timeOf(frame);
-    if (product === "temperature") row.lastElementChild.hidden = true;
-    else row.lastElementChild.textContent = scoreOf(frame);
+    row.lastElementChild.textContent = scoreOf(frame);
     const bar = row.querySelector("progress");
-    if (frame.rain_score == null) bar.hidden = true;
+    if (frame.median_temperature_c != null) {
+      const bin = temperatureBins.find(el => Number(el.dataset.level) <= frame.median_temperature_c);
+      if (bin) bar.replaceWith(bin.querySelector("svg").cloneNode(true));
+      else bar.hidden = true;
+    } else if (frame.rain_score == null) bar.hidden = true;
     else bar.value = frame.rain_score;
     rows.append(row);
   }
@@ -97,6 +106,11 @@ function prepareView(date) {
   setMapProduct(product);
   $("heading").textContent = temperature ? "Air temperature" : "Radar images";
   $("temperature-source").hidden = !temperature;
+  for (const label of document.querySelectorAll("[data-score-label]")) {
+    label.textContent = temperature ? "Median" : "Rain score";
+    label.title = temperature ? "Estimated from the midpoint of each map pixel’s temperature band"
+      : "Fraction of visible pixels in the radar image";
+  }
   for (const element of document.querySelectorAll("[data-radar]")) {
     element.hidden = temperature;
   }

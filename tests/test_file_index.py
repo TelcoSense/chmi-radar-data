@@ -51,8 +51,8 @@ class FileIndexTests(unittest.TestCase):
             self.touch(name)
         records = self.index.between(START, END)
         self.assertEqual([r.filename for r in records], [OLD, NEW])
-        self.assertIsNone(records[0].rain_score)
-        self.assertEqual(records[1].rain_score, 1.25)
+        self.assertIsNone(records[0].score)
+        self.assertEqual(records[1].score, 1.25)
         self.assertEqual(self.index.between(END, END), records[1:])
         self.assertEqual(self.index.between(END, START), ())
 

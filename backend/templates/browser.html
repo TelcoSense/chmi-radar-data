@@ -65,7 +65,7 @@
         <div class="row between details">
           <div class="row readings">
             <time class="mono" id="timestamp"></time>
-            <span class="score" data-radar>Rain score <output class="numeric" id="score" aria-live="off"></output></span>
+            <span class="score"><span data-score-label>Rain score</span> <output class="numeric" id="score" aria-live="off"></output></span>
           </div>
           <div class="row map-controls">
             <label class="choice" title="Load the basemap from OpenStreetMap">
@@ -105,8 +105,8 @@
           <div class="scale mono" data-legend="{{ product }}" aria-label="Color thresholds" hidden>
             {% for level, color in bins %}
             {% if product == "temperature" %}
-            {% set upper = bins[loop.index][0] if not loop.last else 60 %}
-            <span title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
+            {% set upper = bins[loop.index][0] if not loop.last else temperature_max %}
+            <span data-level="{{ level }}" title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
               {% if level % 10 == 0 and not loop.first %}<span>{{ level }}</span>{% endif %}
             </span>
@@ -138,7 +138,7 @@
       <section class="archive" aria-label="Available images">
         <div class="row between column-header">
           <span>Time (UTC)</span>
-          <span data-radar title="Fraction of visible pixels in the radar image">Rain score</span>
+          <span data-score-label>Rain score</span>
         </div>
         <div id="frames" role="group" aria-label="Choose an image"></div>
       </section>

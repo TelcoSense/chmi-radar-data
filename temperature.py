@@ -6,12 +6,17 @@ import json
 import logging
 import re
 import time
+from bisect import bisect_right
 from datetime import datetime, timezone
+from itertools import accumulate, pairwise
 
 import requests
-from PIL import Image
+from PIL import Image, ImageColor
 
-from config import TEMPERATURE_GRID, check_mount, day_folder
+from config import (
+    TEMPERATURE_COLORS, TEMPERATURE_EDGES, TEMPERATURE_FILE, TEMPERATURE_GRID,
+    check_mount, day_folder,
+)
 
 MAP_URL = "https://data-provider.chmi.cz/api/map/init/aktualni-pocasi.aktualni-teplota"
 IMAGE_BASE = "https://data-provider.chmi.cz/api/data/klima/operativni-img/aktualni-teplota/"
@@ -19,6 +24,10 @@ PNG_PREFIX = "data:image/png;base64,"
 POLL_SECONDS = 60
 BACKFILL_SECONDS = 300
 BATCH_SIZE = 12
+MIDPOINTS = {
+    ImageColor.getrgb(color) + (255,): (low + high) / 2
+    for color, (low, high) in zip(TEMPERATURE_COLORS, pairwise(TEMPERATURE_EDGES), strict=True)
+}
 
 
 def read_json(session, url, *, allow_pending=False):
@@ -55,19 +64,60 @@ def observation_times(manifest):
     return sorted(times, reverse=True)
 
 
+def median_temperature(image):
+    """Estimate the median of opaque map pixels using CHMI band midpoints."""
+    colors = image.getcolors(maxcolors=4096)
+    if colors is None:
+        return None
+    histogram = sorted((MIDPOINTS[color], count) for count, color in colors if color in MIDPOINTS)
+    if not histogram:
+        return None
+    values, counts = zip(*histogram)
+    cumulative = list(accumulate(counts))
+    n = cumulative[-1]
+    # Look up both central pixels without expanding the histogram.
+    left = values[bisect_right(cumulative, (n - 1) // 2)]
+    right = values[bisect_right(cumulative, n // 2)]
+    return (left + right) / 2
+
+
 def decode_png(payload):
     value = payload.get("img") if isinstance(payload, dict) else None
     if not isinstance(value, str) or not value.startswith(PNG_PREFIX):
         raise ValueError("Missing temperature PNG")
     data = base64.b64decode(value[len(PNG_PREFIX):], validate=True)
+    return data, score_png(data)
+
+
+def score_png(data):
     with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
         if image.size != (TEMPERATURE_GRID["width"], TEMPERATURE_GRID["height"]) or image.is_animated:
             raise ValueError("Unexpected temperature grid")
         image.verify()
     with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
-        if not image.convert("RGBA").getbbox():
+        rgba = image.convert("RGBA")
+        if not rgba.getbbox():
             raise ValueError("Empty temperature map")
-    return data
+        return median_temperature(rgba)
+
+
+def score_existing_images(settings, root):
+    """Upgrade dated temperature PNGs in place without rewriting image data."""
+    check_mount(settings)
+    for path in root.glob("????-??/??/temperature_??????????????.png"):
+        try:
+            if not TEMPERATURE_FILE.fullmatch(path.name):
+                continue
+            timestamp = datetime.strptime(path.stem, "temperature_%Y%m%d%H%M%S")
+            if path.parent != root / day_folder(timestamp) or path.resolve() != path or not path.is_file():
+                continue
+            if any(path.parent.glob(f"{path.stem}_*.png")):
+                continue
+            median = score_png(path.read_bytes())
+            if median is not None:
+                path.rename(path.with_name(f"{path.stem}_{median:.1f}.png"))
+        except (ValueError, OSError, SyntaxError, RuntimeError, Image.DecompressionBombError) as error:
+            logging.warning("Cannot score %s: %s", path, error)
 
 
 def fetch_temperature(session, settings, root, *, backfill=True):
@@ -77,10 +127,16 @@ def fetch_temperature(session, settings, root, *, backfill=True):
         # A new timestamp may be listed while the preceding PNG is still pending.
         timestamps = timestamps[:2]
     attempts = 0
+    existing = {}
     for timestamp in timestamps:
         day = root / day_folder(timestamp)
-        destination = day / f"temperature_{timestamp:%Y%m%d%H%M%S}.png"
-        if destination.is_file():
+        stem = f"temperature_{timestamp:%Y%m%d%H%M%S}"
+        if day not in existing:
+            existing[day] = {
+                match[1] for path in day.glob("temperature_*.png")
+                if (match := TEMPERATURE_FILE.fullmatch(path.name)) and path.is_file()
+            }
+        if stem in existing[day]:
             continue
         if attempts >= BATCH_SIZE:
             break
@@ -92,7 +148,7 @@ def fetch_temperature(session, settings, root, *, backfill=True):
             if payload is None:
                 logging.info("Temperature image pending for %s", timestamp)
                 continue
-            data = decode_png(payload)
+            data, median = decode_png(payload)
         except requests.RequestException:
             raise
         except (ValueError, OSError, SyntaxError) as error:
@@ -102,6 +158,7 @@ def fetch_temperature(session, settings, root, *, backfill=True):
         check_mount(settings)
         day.parent.mkdir(exist_ok=True)
         day.mkdir(exist_ok=True)
+        destination = day / (f"{stem}_{median:.1f}.png" if median is not None else f"{stem}.png")
         temporary = destination.with_suffix(".png.part")
         try:
             temporary.write_bytes(data)
@@ -113,6 +170,10 @@ def fetch_temperature(session, settings, root, *, backfill=True):
 
 def poll_temperature(settings, root):
     # Independent session and schedule so a website outage cannot stall radar.
+    try:
+        score_existing_images(settings, root)
+    except Exception:
+        logging.exception("Could not upgrade existing temperature filenames")
     with requests.Session() as session:
         next_backfill = 0
         while True:

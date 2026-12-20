@@ -1,10 +1,12 @@
 import os
+import re
 from configparser import ConfigParser
 from datetime import datetime
 from pathlib import Path
 
 RADAR_PRODUCTS = ("pseudocappi2km", "maxz", "merge1h")
 PRODUCTS = (*RADAR_PRODUCTS, "temperature")
+TEMPERATURE_FILE = re.compile(r"(temperature_[0-9]{14})(?:_-?[0-9]+(?:\.[0-9]+)?)?\.png")
 
 # CHMI aktualni-teplota, layer_rastr, bounding box "main" in lon/lat.
 TEMPERATURE_GRID = {
@@ -14,6 +16,7 @@ TEMPERATURE_GRID = {
 }
 
 # CHMI lg_img scale, cold to warm. The outer bins span -50..-40 and 46..60 °C.
+TEMPERATURE_EDGES = (-50, *range(-40, 47, 2), 60)
 TEMPERATURE_COLORS = (
     "#FFFFFF", "#F4F7F7", "#DAE5E5", "#C1D3D3", "#A7C1C1", "#8EAEAE",
     "#A69AAE", "#8E8094", "#76657A", "#5D4A5F", "#453045", "#320057",
@@ -95,7 +98,7 @@ PRECIP_LEVELS = [
 def legend_bins(product):
     """Return the lower bound and original PNG color of each displayed bin."""
     if product == "temperature":
-        return list(zip([-50, *range(-40, 47, 2)], TEMPERATURE_COLORS, strict=True))
+        return list(zip(TEMPERATURE_EDGES[:-1], TEMPERATURE_COLORS, strict=True))
     if product == "merge1h":
         # BoundaryNorm with 15 boundaries and 15 colors skips the penultimate
         # color. The last interval and the clipped overflow share white.

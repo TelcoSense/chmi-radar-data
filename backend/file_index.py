@@ -38,7 +38,7 @@ def extract_timestamp_and_score(filename: str):
 class FileRecord(NamedTuple):
     timestamp: datetime
     filename: str
-    rain_score: Optional[float]
+    score: Optional[float]
 
 
 class IndexUnavailable(Exception):

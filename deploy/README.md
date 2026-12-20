@@ -142,6 +142,12 @@ replacing installed files, then reinstall and restart. The installer copies
 the browser files and preserves the installed configuration and systemd
 drop-ins. Omit the IP address on upgrades.
 
+On startup the fetcher adds the estimated median temperature to existing
+unscored filenames in the dated `temperature_png` directories. This renames
+files in place and preserves the original PNG contents. Existing HTTP links
+keep working. Scripts reading the disk directly should accept the new
+`temperature_YYYYMMDDHHMMSS_<median>.png` names.
+
 ```sh
 git pull --ff-only
 sudo systemctl stop chmi-radar-fetcher chmi-radar-api

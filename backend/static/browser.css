@@ -137,6 +137,7 @@ main { padding-bottom: var(--s6); }
 .frame progress::-webkit-progress-value { background: var(--rain); }
 .frame progress::-moz-progress-bar { background: var(--rain); }
 .frame progress[hidden] + span { grid-column: 2 / -1; }
+.frame:has(svg) { grid-template-columns: 1fr 0.75rem 5rem; gap: var(--s2); }
 footer { overflow-wrap: anywhere; }
 @media (max-width: 60rem) {
   .browser { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }

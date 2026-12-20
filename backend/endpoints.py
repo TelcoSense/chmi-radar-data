@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 
 from backend.file_index import IndexUnavailable, TooManyImages, extract_timestamp_and_score
-from config import PRODUCTS, TEMPERATURE_GRID, day_folder, legend_bins
+from config import PRODUCTS, TEMPERATURE_EDGES, TEMPERATURE_FILE, TEMPERATURE_GRID, day_folder, legend_bins
 
 endpoints = Blueprint("endpoints", __name__)
 
@@ -13,7 +13,8 @@ endpoints = Blueprint("endpoints", __name__)
 def browser():
     legends = {product: legend_bins(product) for product in PRODUCTS}
     response = current_app.make_response(render_template(
-        "browser.html", legends=legends, temperature_grid=TEMPERATURE_GRID
+        "browser.html", legends=legends, temperature_grid=TEMPERATURE_GRID,
+        temperature_max=TEMPERATURE_EDGES[-1],
     ))
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; "
@@ -83,8 +84,9 @@ def list_files(datatype):
             "timestamp": record.timestamp.isoformat(),
             "url": f"/{datatype}/{record.filename}",
         }
-        if record.rain_score is not None:
-            item["rain_score"] = record.rain_score
+        if record.score is not None:
+            key = "median_temperature_c" if datatype == "temperature" else "rain_score"
+            item[key] = record.score
         results.append(item)
     return jsonify(results)
 
@@ -105,7 +107,19 @@ def serve_file(datatype, filename):
     # Keep URLs stable even if a legacy file moves into a dated folder.
     dated = day_folder(timestamp) / filename
     root = Path(directory).absolute()
-    for relative in (dated, Path(filename)):
+    candidates = [dated, Path(filename)]
+    # Keep bookmarked pre-score temperature URLs and cached index entries working.
+    if datatype == "temperature" and filename == f"temperature_{timestamp:%Y%m%d%H%M%S}.png":
+        folder = root / dated.parent
+        try:
+            if folder.resolve() == folder:
+                candidates.extend(
+                    path.relative_to(root) for path in folder.glob(f"{dated.stem}_*.png")
+                    if TEMPERATURE_FILE.fullmatch(path.name)
+                )
+        except (OSError, RuntimeError):
+            pass
+    for relative in candidates:
         candidate = root / relative
         try:
             if candidate.resolve(strict=True) == candidate and candidate.is_file():

@@ -37,10 +37,18 @@ newest first, from the site's rolling two-day timeline. The
 website feed may change independently of the radar open-data service.
 Already archived files stay available during upstream outages.
 
-The original transparent PNGs go under
-`png_root/temperature_png/YYYY-MM/DD/temperature_YYYYMMDDHHMMSS.png` in UTC.
-This product has no HDF file or rain score. For the latest image use
+The fetcher stores the original transparent PNGs under
+`png_root/temperature_png/YYYY-MM/DD/`. Each filename contains the UTC
+timestamp and estimated median in °C, e.g. `temperature_20261220191000_5.0.png`.
+The image list returns this value as `median_temperature_c`. For the latest image use
 [`/api/temperature/latest`](http://localhost:5000/api/temperature/latest).
+
+**Median** estimates the middle temperature across the map. Each opaque
+pixel with a known ČHMÚ color contributes the midpoint of its temperature
+band, e.g. 5 °C for 4–6 °C. All such pixels count equally. With an even
+number of pixels the two central values are averaged. The result reflects
+the resolution of the color bands. Images without a usable score retain
+the plain timestamp filename and the browser shows a dash.
 
 ## Image browser
 
