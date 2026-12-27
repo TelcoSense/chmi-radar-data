@@ -15,6 +15,11 @@ systemd fetcher and Waitress API. The API listens on localhost port 5000.
 The installer can add a second address owned by the VM while keeping access
 local to that VM. Keep deployment settings outside the repository.
 
+On an existing VM, [enable automatic deployment](deploy/README.md#automatic-deployment)
+once from the Git checkout. The VM checks public GitHub `main` about once a
+minute over HTTPS, builds and tests new releases, then restarts both
+services. Failed startup checks restore the previous installation.
+
 For local testing, run `python serve.py` and `python radar_data_fetching.py`
 from the same working directory. Both read the optional ignored `config.ini`.
 
@@ -60,6 +65,14 @@ order. **Latest** follows the newest frame, checking the local API every
 30 seconds while the tab is visible. Selecting a date or frame or starting
 playback stops automatic updates until you click **Latest** again.
 **Open PNG** and the download button use the original transparent image.
+**Saved to** shows the full path of the selected PNG on the server, including
+its actual product and date folders. Click the path to select it for copying.
+
+The footer shows the release version plus the short Git commit ID, e.g.
+`v1.0.0+abc1234`. The updater runs `git archive`, which substitutes the
+commit ID through `.gitattributes`. A development checkout shows
+`v1.0.0-dev`. For a numbered release, change the text of `#appVersion`
+in `backend/templates/browser.html`.
 
 **Map** shows a muted [OpenStreetMap](https://www.openstreetmap.org/copyright)
 base layer. The browser requests the visible tiles directly from
@@ -94,6 +107,10 @@ For `maxz`, `pseudocappi2km`, `merge1h` or `temperature`, use `/api/<datatype>/l
 to fetch the newest PNG directly, or `/api/<datatype>/list?day=latest` to
 list its UTC day. An empty archive returns HTTP 404 for the PNG and an empty
 array for the list.
+
+Append `&include_path=1` to a list query to include the server-side PNG
+path in each record. The browser uses this option. All authorized viewers
+can see these paths. Ordinary list responses keep their original fields.
 
 Use Python 3.10–3.13 and install `requirements.txt`. List images with
 `/api/<datatype>/list?start=<ISO datetime>&end=<ISO datetime>` (inclusive bounds).

@@ -144,10 +144,16 @@
       </section>
     </div>
 
-    <footer class="row between caption">
-      <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
-      <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
-      <span class="mono" id="filename"></span>
+    <footer class="caption">
+      <div id="storage" hidden>
+        <span>Saved to</span>
+        <span class="mono" id="filename"></span>
+      </div>
+      <div class="row between">
+        <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
+        <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
+        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.0.0</span>
+      </div>
     </footer>
   </main>
 

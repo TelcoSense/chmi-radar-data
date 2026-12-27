@@ -3,6 +3,10 @@ set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo/root." >&2; exit 1; }
 cd "$(dirname "$0")/.."
+if [ -e /etc/systemd/system/chmi-radar-api.service.d/20-release.conf ]; then
+    echo "Automatic deployment is installed. Use sudo systemctl start chmi-radar-deploy.service" >&2
+    exit 1
+fi
 app=chmi-radar-data
 root=/opt/$app
 config=/etc/$app/config.ini

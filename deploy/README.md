@@ -2,8 +2,10 @@
 
 The native systemd units run the fetcher as `chmi-radar-data` and the API as
 `chmi-radar-api`. They share the `chmi-radar-data` group. The API has a
-read-only view of the application and image data. Both use a root-owned
-Python virtual environment under `/opt/chmi-radar-data`.
+read-only view of the application and image data. First installation uses
+a root-owned Python virtual environment under `/opt/chmi-radar-data`.
+
+**Already running on the VM?** Go directly to [automatic deployment](#automatic-deployment).
 
 ## Install
 
@@ -12,7 +14,7 @@ and check which addresses belong to the VM.
 
 ```sh
 sudo apt update
-sudo apt install git python3 python3-venv ca-certificates curl iproute2
+sudo apt install git python3 python3-venv ca-certificates curl iproute2 sudo
 git clone https://github.com/TelcoSense/chmi-radar-data.git
 cd chmi-radar-data
 ip -brief -4 address
@@ -135,7 +137,64 @@ An HTTP 403 means the application denied access but the network still permits
 connections. A successful response from another machine is unexpected.
 Stop the API and review routing, proxy and firewall settings if this happens.
 
-## Upgrade
+## Automatic deployment
+
+Use the existing public Git checkout on the VM. Leave both services running
+during setup. The VM needs outbound HTTPS access to GitHub and Python
+package downloads. Public HTTPS requires no GitHub credentials or inbound
+webhook. Only trusted changes should reach `main` because the running
+fetcher can write the archive and read its own secrets.
+
+```sh
+cd ~/chmi-radar-data
+git pull --ff-only
+sudo bash deploy/install.sh
+sudo systemctl start chmi-radar-deploy.service && sudo systemctl enable --now chmi-radar-deploy.timer
+systemctl is-active chmi-radar-api chmi-radar-fetcher chmi-radar-deploy.timer
+sudo journalctl -u chmi-radar-deploy.service -n 25 --no-pager
+```
+
+The startup check uses `http://127.0.0.1:5000/`. If you changed the local
+port, set `Environment=RADAR_HEALTH_ADDRESS=127.0.0.1:PORT` in the
+`[Service]` section of `sudo systemctl edit chmi-radar-deploy.service`
+before the first start. Keep localhost authorized.
+
+The installer adds `20-release.conf` drop-ins for both application units.
+It preserves the installed configuration, client access rules, mount
+settings, working directory and archive. The separate `chmi-radar-deploy`
+account has a sudo rule limited to restarting the two application units
+together. The updater runs without the fetcher's environment file.
+
+The timer checks `main` about every minute. A new commit gets its own
+virtual environment in `/opt/chmi-radar/releases/<commit>`. The updater
+runs dependency checks and the test suite before atomically switching
+`/opt/chmi-radar/current`. Both services restart briefly. The updater
+checks that both stay active and that the browser returns the expected
+build ID. Open the viewer and check the version in the footer.
+
+The previous working release stays on disk. The first rollback target is
+the original `/opt/chmi-radar-data` installation. A failed startup restores
+the previous target and records the failed commit in `/opt/chmi-radar/failed`.
+The next run recovers an interrupted switch before checking GitHub.
+Build and test failures leave the active services alone.
+
+For normal updates, push to `main`. Revert an unwanted release on `main`.
+To retry a failed activation after correcting VM settings, remove
+`/opt/chmi-radar/failed` and start `chmi-radar-deploy.service` again.
+For changes to the updater, timer or deployment drop-ins, pull the checkout,
+rerun `sudo bash deploy/install.sh` and restart the timer. The updater
+does not install privileged scripts or systemd files from fetched releases.
+
+```sh
+systemctl list-timers chmi-radar-deploy.timer
+readlink /opt/chmi-radar/current
+sudo journalctl -u chmi-radar-deploy.service -n 50 --no-pager
+```
+
+To pause updates, run `sudo systemctl disable --now chmi-radar-deploy.timer`.
+Allow any in-progress deployment to finish. The running release stays active.
+
+## Manual upgrade without automatic deployment
 
 From the existing checkout, pull the new version, stop both services before
 replacing installed files, then reinstall and restart. The installer copies

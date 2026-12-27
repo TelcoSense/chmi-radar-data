@@ -1,0 +1,13 @@
+[Unit]
+Description=Deploy CHMI radar services from GitHub main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=chmi-radar-deploy
+Group=chmi-radar-deploy
+WorkingDirectory=/opt/chmi-radar
+ExecStart=/usr/local/libexec/chmi-radar-deploy
+TimeoutStartSec=10min
+PrivateTmp=true

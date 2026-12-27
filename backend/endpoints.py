@@ -78,12 +78,15 @@ def list_files(datatype):
     except TooManyImages:
         abort(400, f"Request a shorter interval with at most {limit} images")
 
+    include_path = request.args.get("include_path") == "1"
     results = []
     for record in records:
         item = {
             "timestamp": record.timestamp.isoformat(),
             "url": f"/{datatype}/{record.filename}",
         }
+        if include_path:
+            item["path"] = str(index.directory / (record.day or Path()) / record.filename)
         if record.score is not None:
             key = "median_temperature_c" if datatype == "temperature" else "rain_score"
             item[key] = record.score

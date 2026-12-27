@@ -39,6 +39,7 @@ class FileRecord(NamedTuple):
     timestamp: datetime
     filename: str
     score: Optional[float]
+    day: Optional[Path]
 
 
 class IndexUnavailable(Exception):
@@ -118,12 +119,13 @@ class FileIndex:
                 continue
             if not entry.is_file(follow_symlinks=False):
                 continue
-            if name in self._by_name:
-                record = self._by_name[name]
+            cached = self._by_name.get(name)
+            if name in self._by_name and (cached is None or cached.day == day):
+                record = cached
             else:
                 try:
                     timestamp, score = extract_timestamp_and_score(name)
-                    record = FileRecord(timestamp, name, score)
+                    record = FileRecord(timestamp, name, score, day)
                 except ValueError:
                     record = None
             if day is None or (record and day_folder(record.timestamp) == day):

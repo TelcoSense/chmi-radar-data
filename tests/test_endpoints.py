@@ -1,6 +1,7 @@
 """API checks use Flask's test client; no listening server is started."""
 
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -115,6 +116,8 @@ class EndpointTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"/static/browser.js", response.data)
+        self.assertIn(b'id="appVersion"', response.data)
+        self.assertIn(b'Saved to', response.data)
         self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
         self.assertIn("img-src 'self' https://tile.openstreetmap.org;", response.headers["Content-Security-Policy"])
         self.assertIn(b"https://www.openstreetmap.org/copyright", response.data)
@@ -129,6 +132,24 @@ class EndpointTests(unittest.TestCase):
         for path in routes + ["/", "/api/maxz/latest", "/api/maxz/list?day=latest"]:
             denied = self.client.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.1"})
             self.assertEqual(denied.status_code, 403, path)
+
+    def test_storage_path_matches_selected_image_and_follows_archive_moves(self):
+        image = self.directory / "radar_20260101000000_0.123.png"
+        image.touch()
+        dated = self.directory / "2026-01/01" / image.name
+        dated.parent.mkdir(parents=True)
+        url = "/api/maxz/list?day=latest&include_path=1"
+        self.assertEqual(self.client.get(url).get_json()[0]["path"], str(image))
+        dated.touch()
+        self.app.extensions["image_indexes"]["maxz"]._next_refresh = 0
+        records = self.client.get(url).get_json()
+        self.assertEqual([record["path"] for record in records], [str(dated)])
+        self.assertNotIn("path", self.client.get("/api/maxz/list?day=latest").get_json()[0])
+        self.assertEqual(self.client.get(url, environ_overrides={"REMOTE_ADDR": "192.0.2.9"}).status_code, 403)
+        dated.unlink()
+        os.utime(dated.parent, (1, 1))
+        self.app.extensions["image_indexes"]["maxz"]._next_refresh = 0
+        self.assertEqual(self.client.get(url).get_json()[0]["path"], str(image))
 
     def test_latest_uses_newest_utc_day_and_refreshes_when_due(self):
         self.assertEqual(self.client.get("/api/maxz/latest").status_code, 404)

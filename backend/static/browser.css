@@ -139,6 +139,10 @@ main { padding-bottom: var(--s6); }
 .frame progress[hidden] + span { grid-column: 2 / -1; }
 .frame:has(svg) { grid-template-columns: 1fr 0.75rem 5rem; gap: var(--s2); }
 footer { overflow-wrap: anywhere; }
+#storage { display: flex; align-items: baseline; gap: var(--s2); margin-bottom: var(--s3); }
+#storage > :first-child, #appVersion { white-space: nowrap; }
+#filename { color: var(--text); user-select: all; }
+#appVersion { font-size: 0.9em; opacity: 0.8; }
 @media (max-width: 60rem) {
   .browser { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   #frames { height: 15rem; min-height: 0; }
@@ -148,6 +152,7 @@ footer { overflow-wrap: anywhere; }
   .map-controls { order: 1; width: 100%; justify-content: space-between; }
 }
 @media (max-width: 40rem) {
+  #storage { display: grid; gap: var(--s1); }
   .site-header .inner { gap: var(--s2); }
   .theme { font-size: 0; gap: 0; }
   .theme select { font-size: var(--ui-size); }

@@ -1,0 +1,1 @@
+chmi-radar-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart chmi-radar-api.service chmi-radar-fetcher.service

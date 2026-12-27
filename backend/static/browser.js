@@ -1,6 +1,9 @@
 import { bindMap } from "./radar-map.js";
 
 const $ = id => document.getElementById(id);
+const appVersion = $("appVersion");
+const build = appVersion.dataset.build;
+appVersion.textContent += /^[0-9a-f]+$/.test(build) ? "+" + build : "-dev";
 const products = document.querySelectorAll("[data-product]");
 const day = $("date");
 const slider = $("timeline");
@@ -56,7 +59,8 @@ function selectFrame(index) {
   $("previous").disabled = index === 0;
   $("next").disabled = index === frames.length - 1;
   $("open").href = $("download").href = frame.url;
-  $("filename").textContent = frame.url.split("/").pop();
+  $("filename").textContent = frame.path ?? "";
+  $("storage").hidden = !frame.path;
   $("image-error").hidden = true;
   image.alt = document.querySelector('[data-product][aria-pressed="true"]').textContent
     + " image for " + day.value + " at " + time;
@@ -92,6 +96,7 @@ function showMessage(message, retry = false) {
   $("message").textContent = message;
   $("retry").hidden = !retry;
   $("filename").textContent = "";
+  $("storage").hidden = true;
 }
 
 function setDate(value) {
@@ -139,7 +144,8 @@ async function load({ date = "", targetTime = "", background = false } = {}) {
     ? new URLSearchParams({ start: date + "T00:00:00Z", end: date + "T23:59:59Z" })
     : "day=latest";
   try {
-    const response = await fetch("/api/" + product + "/list?" + query, { signal, cache: "no-store" });
+    const response = await fetch("/api/" + product + "/list?" + query + "&include_path=1",
+      { signal, cache: "no-store" });
     if (!response.ok) throw new Error();
     const records = await response.json();
     if (signal.aborted || (background && !latest)) return;
@@ -150,7 +156,7 @@ async function load({ date = "", targetTime = "", background = false } = {}) {
       return;
     }
     if (background && records.length === frames.length &&
-        records.every((record, i) => record.url === frames[i].url)) return;
+        records.every((record, i) => record.url === frames[i].url && record.path === frames[i].path)) return;
     frames = records;
     setDate(frames[0].timestamp.slice(0, 10));
     renderFrames();
