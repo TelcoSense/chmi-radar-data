@@ -138,16 +138,19 @@ class EndpointTests(unittest.TestCase):
         image.touch()
         dated = self.directory / "2026-01/01" / image.name
         dated.parent.mkdir(parents=True)
+        # Reproduce a VM where mkdir and the first write share a timestamp.
+        os.utime(dated.parent, (10, 10))
         url = "/api/maxz/list?day=latest&include_path=1"
         self.assertEqual(self.client.get(url).get_json()[0]["path"], str(image))
         dated.touch()
+        os.utime(dated.parent, (10, 10))
         self.app.extensions["image_indexes"]["maxz"]._next_refresh = 0
         records = self.client.get(url).get_json()
         self.assertEqual([record["path"] for record in records], [str(dated)])
         self.assertNotIn("path", self.client.get("/api/maxz/list?day=latest").get_json()[0])
         self.assertEqual(self.client.get(url, environ_overrides={"REMOTE_ADDR": "192.0.2.9"}).status_code, 403)
         dated.unlink()
-        os.utime(dated.parent, (1, 1))
+        os.utime(dated.parent, (20, 20))
         self.app.extensions["image_indexes"]["maxz"]._next_refresh = 0
         self.assertEqual(self.client.get(url).get_json()[0]["path"], str(image))
 

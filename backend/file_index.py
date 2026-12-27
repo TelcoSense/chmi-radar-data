@@ -141,7 +141,9 @@ class FileIndex:
                 stat = entry.stat()
                 signature = (stat.st_dev, stat.st_ino, stat.st_mtime_ns)
                 cached = self._days.get(day)
-                if cached is None or cached[0] != signature:
+                # The first PNG can arrive in the same filesystem clock tick
+                # as the directory itself. Recheck empty days on the next scan.
+                if cached is None or cached[0] != signature or not cached[1]:
                     with os.scandir(entry.path) as files:
                         cached = (signature, dict(self._scan_images(files, day)))
                 days[day] = cached
