@@ -81,6 +81,17 @@ client's IP address and the page origin to the tile service. Switch the map
 off for local-only viewing. The browser remembers the switch and image opacity
 on this device. If tiles fail to load, the original image remains visible.
 
+Use **+** and **−** or the mouse wheel to zoom up to 16×. The wheel
+zooms around the pointer. Drag to pan and use **Fit whole image** to reset.
+The header and product tabs stay visible when you scroll.
+
+**Shift-click** a point, or tap on a touchscreen, to pin its coordinates
+and read its color band in dBZ, mm or °C. The reading follows the same
+location during playback. Press **Escape** or select **×** to clear it.
+The viewer samples the original PNG independently of opacity and map tiles.
+Transparent pixels have no numeric reading. Switching between radar and
+temperature resets the view because the two grids cover different areas.
+
 Radar layers use the shared [CHMI composite grid](https://opendata.chmi.cz/meteorology/weather/radar/radar_popis_cz.pdf#page=19).
 The ODIM HDF5 `/where` metadata places the upper-left edge at
 (1254222.15, 6702777.85) in EPSG:3857 metres. The grid is 598 × 378
@@ -134,6 +145,10 @@ Run tests (no running server needed; API tests require Flask dependencies):
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+For an optional browser check, install Playwright and its Chromium browser
+in a development environment and run `python -m tests.browser_map` from the
+repository root. This check uses local image fixtures and simulated map tiles.
 
 ## License
 

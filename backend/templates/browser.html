@@ -87,12 +87,36 @@
           </div>
         </div>
         <div class="preview">
-          <canvas id="basemap" data-temperature-grid='{{ temperature_grid|tojson }}' aria-hidden="true" hidden></canvas>
-          <img id="image" alt="">
+          <div id="map-surface" aria-describedby="map-hint">
+            <canvas id="basemap" data-temperature-grid='{{ temperature_grid|tojson }}' aria-hidden="true" hidden></canvas>
+            <img id="image" alt="" draggable="false">
+            <span id="pin" aria-hidden="true" hidden></span>
+          </div>
+          <div class="zoom-tools" role="group" aria-label="Map zoom">
+            <button type="button" class="button" id="zoom-in" aria-label="Zoom in" title="Zoom in" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+            </button>
+            <button type="button" class="button" id="zoom-out" aria-label="Zoom out" title="Zoom out" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+            </button>
+            <button type="button" class="button" id="zoom-reset" aria-label="Fit whole image" title="Fit whole image" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+            </button>
+          </div>
           <div id="image-error" role="alert" hidden>
             Image unavailable
             <button class="button" id="reload">Retry image</button>
           </div>
+        </div>
+        <div class="probe row caption">
+          <span id="map-hint"><span class="mouse-hint">Shift + click</span><span class="touch-hint">Tap</span> to read a value · Drag to pan when zoomed</span>
+          <output id="reading" class="row" hidden>
+            <strong id="pixel-value"></strong>
+            <span id="coordinates" class="mono"></span>
+          </output>
+          <button type="button" class="button" id="clear-reading" aria-label="Clear reading" title="Clear reading" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
         </div>
         <div class="legend">
           <div class="row between caption">
@@ -106,12 +130,15 @@
             {% for level, color in bins %}
             {% if product == "temperature" %}
             {% set upper = bins[loop.index][0] if not loop.last else temperature_max %}
-            <span data-level="{{ level }}" title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
+            <span data-level="{{ level }}" data-reading="{{ level }} to {{ upper }} °C"
+                  title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
               {% if level % 10 == 0 and not loop.first %}<span>{{ level }}</span>{% endif %}
             </span>
             {% else %}
-            <span>
+            {% set unit = "mm" if product == "merge1h" else "dBZ" %}
+            {% set label = "≥ %g"|format(level) if loop.last else "%g to <%g"|format(level, bins[loop.index][0]) %}
+            <span data-reading="{{ label }} {{ unit }}">
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
               {{ "%g"|format(level) }}{% if loop.last %}+{% endif %}
             </span>

@@ -118,12 +118,17 @@ class EndpointTests(unittest.TestCase):
         self.assertIn(b"/static/browser.js", response.data)
         self.assertIn(b'id="appVersion"', response.data)
         self.assertIn(b'Saved to', response.data)
+        self.assertIn(b'data-reading="7 to &lt;8 dBZ"', response.data)
+        self.assertIn(b'data-reading="0.1 to &lt;0.3 mm"', response.data)
+        self.assertIn('data-reading="-2 to 0 °C"'.encode(), response.data)
+        self.assertIn('data-reading="≥ 80 mm"'.encode(), response.data)
         self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
         self.assertIn("img-src 'self' https://tile.openstreetmap.org;", response.headers["Content-Security-Policy"])
         self.assertIn(b"https://www.openstreetmap.org/copyright", response.data)
         for product in ("maxz", "pseudocappi2km", "merge1h"):
             self.assertIn(f'data-legend="{product}"'.encode(), response.data)
         routes = ["/static/browser.js", "/static/browser.css", "/static/theme.js", "/static/radar-map.js",
+                  "/static/map-view.js",
                   "/static/ui/components.css", "/static/assets/telcosense-logo-v3.svg",
                   "/static/assets/InterVariable.woff2", "/static/assets/ChivoMono.ttf"]
         for path in routes:
