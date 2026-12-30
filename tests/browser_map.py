@@ -130,6 +130,8 @@ def check_browser(page, root):
         page.keyboard.press("Escape")
         expect(page.locator("#reading")).to_be_hidden()
     page.set_viewport_size({"width": 390, "height": 650})
+    expect(page.locator("#score")).to_have_text("No data")
+    expect(page.locator('.tabs option[value="rainsum"]')).to_have_text("TelcoRain 1h sum")
     surface.tap()
     expect(value).to_have_text(products["temperature"])
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -137,7 +139,7 @@ def check_browser(page, root):
     assert abs(page.locator(".tabs").bounding_box()["y"] - 64) < 2
     page.select_option(".tabs select", "tempcz")
     expect(page.locator("#score")).to_have_text("-1.0 °C")
-    expect(page.locator("#coverage-detail")).to_contain_text("24 of 24")
+    expect(page.locator("#coverage-detail")).to_have_text("2 Jan 2025, 24 of 24 time slots")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator('#years [data-date="2025-01-02"]').tap()
     expect(page.locator("#month-title")).to_have_text("Jan 2025")
@@ -148,6 +150,8 @@ def check_browser(page, root):
     page.click("#map-toggle")
     for product, (_, _, score, reading) in outputs.items():
         page.click(f'[data-product="{product}"]')
+        if product == "rainsum":
+            expect(page.locator("#heading")).to_have_text("TelcoRain 1h sum")
         expect(page.locator("#filename")).to_contain_text(f"{product}/2025-01/02/2025-01-02_2300_{score}.png")
         expect(page.locator("#basemap")).to_be_visible()
         check_bounds(page, product)

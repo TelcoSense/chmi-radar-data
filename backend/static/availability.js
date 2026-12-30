@@ -22,7 +22,7 @@ export function bindAvailability(input, choose) {
 
   function describe(date) {
     const count = days[date] ?? 0;
-    return format.format(new Date(date)) + " — " + count + " of " + expected + " time slots";
+    return format.format(new Date(date)) + ", " + count + " of " + expected + " time slots";
   }
 
   function build(today) {

@@ -39,7 +39,7 @@ product and its API routes.
 | --- | --- | --- | --- |
 | TelcoTemp from commercial microwave links | `tempcz` | `tempcz_root` | `/mnt/data/telcotemp/outputs_cml` |
 | TelcoTemp reference from ČHMÚ stations | `tempref` | `tempref_root` | `/mnt/data/telcotemp/outputs_meteo` |
-| TelcoRain rolling one-hour totals | `rainsum` | `rainsum_root` | `/mnt/data/telcorain/outputs_sum` |
+| TelcoRain 1h sum | `rainsum` | `rainsum_root` | `/mnt/data/telcorain/outputs_sum` |
 | TelcoRain intensity | `raincz` | `raincz_root` | `/mnt/data/telcorain/outputs_web` |
 
 Each root contains `YYYY-MM/DD/YYYY-MM-DD_HHMM_score.png`. TelcoTemp
@@ -80,7 +80,7 @@ pixel with a known ČHMÚ color contributes the midpoint of its temperature
 band, e.g. 5 °C for 4–6 °C. All such pixels count equally. With an even
 number of pixels the two central values are averaged. The result reflects
 the resolution of the color bands. Images without a usable score retain
-the plain timestamp filename and the browser shows a dash.
+the plain timestamp filename and the browser shows **No data**.
 
 ## Image browser
 

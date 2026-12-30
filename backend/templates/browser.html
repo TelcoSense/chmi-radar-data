@@ -56,7 +56,7 @@
       {% for key, title, source in [
         ("tempcz", "TelcoTemp CML", "Temperature from commercial microwave links"),
         ("tempref", "TelcoTemp reference", "Reference temperature from ČHMÚ stations"),
-        ("rainsum", "TelcoRain 1 h", "Rolling one-hour rainfall totals from TelcoRain"),
+        ("rainsum", "TelcoRain 1h sum", "Rolling one-hour rainfall totals from TelcoRain"),
         ("raincz", "TelcoRain intensity", "Rain intensity from TelcoRain")
       ] if key in legends %}
       <button class="tab" data-product="{{ key }}" data-source="{{ source }}" title="{{ source }}" aria-pressed="false">{{ title }}</button>
@@ -211,7 +211,7 @@
         <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
         <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
         <span id="external-source" hidden></span>
-        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.1.1</span>
+        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.1.2</span>
       </div>
     </footer>
   </main>

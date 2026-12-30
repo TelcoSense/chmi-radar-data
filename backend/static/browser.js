@@ -27,7 +27,7 @@ function scoreOf(frame) {
     return frame.median_temperature_c.toFixed(1) + " °C";
   }
   if (product === "temperature") {
-    return frame.median_temperature_c == null ? "—" : "≈ " + frame.median_temperature_c + " °C";
+    return frame.median_temperature_c == null ? "No data" : "≈ " + frame.median_temperature_c + " °C";
   }
   return frame.rain_score?.toFixed(3) ?? "No data";
 }
