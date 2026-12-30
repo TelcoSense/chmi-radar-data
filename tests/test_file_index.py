@@ -188,6 +188,7 @@ class FileIndexTests(unittest.TestCase):
         (day / OLD).touch()
         (day / ".radar_20260101000000.png").touch()
         (day / NEW).touch()  # Wrong day, cannot be served by its timestamp.
+        file_index.os.utime(day, (1, 1))  # Settled historical directory.
         self.assertEqual([r.filename for r in self.index.between(START, END)], [OLD])
         self.expire()
         with patch.object(file_index.os, "scandir", wraps=file_index.os.scandir) as scan:

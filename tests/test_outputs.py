@@ -88,17 +88,22 @@ class OutputTests(unittest.TestCase):
         self.put("rainsum", "2026-12-29_1820_0.000.png")
         self.put("rainsum", "2026-12-29_1820_0.001.png")
         other = self.put("rainsum", "2026-12-29_1830_0.000.png")
+        # A fast unlink can occur in the same filesystem tick as the write.
+        original = other.parent.stat()
         self.put("rainsum", "2024-12-31_2350_0.001.png", "2024-12/31")
         self.put("rainsum", "2025-01-01_0000_0.001.png", "2025-01/01")
-        self.assertEqual(len(self.client.get("/api/rainsum/list?day=latest").get_json()), 3)
+        with patch("backend.file_index.time.time_ns", return_value=original.st_mtime_ns):
+            self.assertEqual(len(self.client.get("/api/rainsum/list?day=latest").get_json()), 3)
         self.app.config["MAX_LIST_RESULTS"] = 1
         url = "/api/rainsum/availability"
         with patch("backend.file_index.os.scandir", side_effect=AssertionError("Rescan")):
             self.assertEqual(self.client.get(url).get_json()["days"],
                              {"2025-01-01": 1, "2026-12-29": 2})
         other.unlink()
+        os.utime(other.parent, ns=(original.st_atime_ns, original.st_mtime_ns))
         self.app.extensions["image_indexes"]["rainsum"]._next_refresh = 0
-        self.assertEqual(self.client.get(url).get_json()["days"]["2026-12-29"], 1)
+        with patch("backend.file_index.time.time_ns", return_value=original.st_mtime_ns + 30_000_000_000):
+            self.assertEqual(self.client.get(url).get_json()["days"]["2026-12-29"], 1)
 
     def test_radar_and_temperature_intervals(self):
         for product, expected in (("maxz", 288), ("pseudocappi2km", 288),

@@ -15,6 +15,8 @@ from typing import NamedTuple, Optional
 from config import day_folder
 
 logger = logging.getLogger(__name__)
+# Coarse filesystem clocks can give consecutive directory changes the same mtime.
+DIRECTORY_SETTLE_NS = 2_000_000_000
 EXTERNAL_FILE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4})_(-?[0-9]+(?:\.[0-9]+)?)\.png")
 
 
@@ -163,11 +165,13 @@ class FileIndex:
                 stat = entry.stat()
                 signature = (stat.st_dev, stat.st_ino, stat.st_mtime_ns)
                 cached = self._days.get(day)
-                # The first PNG can arrive in the same filesystem clock tick
-                # as the directory itself. Recheck empty days on the next scan.
                 if cached is None or cached[0] != signature or not cached[1]:
+                    # Publish the listing now, but only reuse it if the directory
+                    # had settled before the scan. A same-tick write or deletion
+                    # after this scan would otherwise remain invisible indefinitely.
+                    stable = time.time_ns() - stat.st_mtime_ns >= DIRECTORY_SETTLE_NS
                     with os.scandir(entry.path) as files:
-                        cached = (signature, dict(self._scan_images(files, day)))
+                        cached = (signature if stable else None, dict(self._scan_images(files, day)))
                 days[day] = cached
                 by_name.update(cached[1])
 
