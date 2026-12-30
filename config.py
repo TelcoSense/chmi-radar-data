@@ -6,6 +6,18 @@ from pathlib import Path
 
 RADAR_PRODUCTS = ("pseudocappi2km", "maxz", "merge1h")
 PRODUCTS = (*RADAR_PRODUCTS, "temperature")
+# These four archives are maintained by separate producers. Never create
+# directories or write files there from the ČHMÚ fetcher.
+EXTERNAL_ROOTS = {
+    "tempcz": "/mnt/data/telcotemp/outputs_cml",
+    "tempref": "/mnt/data/telcotemp/outputs_meteo",
+    "rainsum": "/mnt/data/telcorain/outputs_sum",
+    "raincz": "/mnt/data/telcorain/outputs_web",
+}
+INTERVAL_MINUTES = {
+    "maxz": 5, "pseudocappi2km": 5, "merge1h": 10, "temperature": 10,
+    "tempcz": 60, "tempref": 60, "rainsum": 10, "raincz": 10,
+}
 TEMPERATURE_FILE = re.compile(r"(temperature_[0-9]{14})(?:_-?[0-9]+(?:\.[0-9]+)?)?\.png")
 
 # CHMI aktualni-teplota, layer_rastr, bounding box "main" in lon/lat.
@@ -49,6 +61,15 @@ def product_dirs(config, kind):
     suffix = "_png" if kind == "png" else ""
     products = PRODUCTS if kind == "png" else RADAR_PRODUCTS
     return {name: root / (name + suffix) for name in products}
+
+
+def viewer_dirs(config):
+    directories = product_dirs(config, "png")
+    for product, default in EXTERNAL_ROOTS.items():
+        path = config.get("storage", f"{product}_root", fallback=default)
+        if path:
+            directories[product] = Path(path).absolute()
+    return directories
 
 
 def day_folder(timestamp: datetime) -> Path:
@@ -97,8 +118,20 @@ PRECIP_LEVELS = [
 
 def legend_bins(product):
     """Return the lower bound and original PNG color of each displayed bin."""
-    if product == "temperature":
+    if product in ("temperature", "tempcz", "tempref"):
         return list(zip(TEMPERATURE_EDGES[:-1], TEMPERATURE_COLORS, strict=True))
+    if product == "raincz":
+        # TelcoRain raincolor.find_bin skips color zero below the visibility
+        # cutoff and folds overflow into its final red bin.
+        levels = (0.1, 0.115307, 0.205048, 0.364633, 0.648420, 1.153072,
+                  2.050483, 3.646332, 6.484198, 11.53072, 20.50483, 36.46332, 64.84198)
+        return list(zip(levels, ("#2f01a9", *CHMI_COLORS[2:14]), strict=True))
+    if product == "rainsum":
+        # TelcoRain interpolates between these stops, masking values below 0.3 mm.
+        colors = ("#2e02a5", "#0001fc", "#006dbd", "#00a000", "#00bb02",
+                  "#35d700", "#9fdb00", "#dfdd00", "#fcb100", "#fb8500",
+                  "#ff5700", "#fc0000", "#9f0100", "#fdfbfd")
+        return list(zip(PRECIP_LEVELS[1:], colors, strict=True))
     if product == "merge1h":
         # BoundaryNorm with 15 boundaries and 15 colors skips the penultimate
         # color. The last interval and the clipped overflow share white.

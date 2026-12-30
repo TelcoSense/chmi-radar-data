@@ -10,15 +10,44 @@ const radar = {
 const world = 2 * Math.PI * 6378137;
 const tileSize = 256;
 
-function temperatureGrid(bounds) {
+function projectedGrid(bounds) {
   const x = lon => lon / 360 * world;
   const y = lat => Math.asinh(Math.tan(lat * Math.PI / 180)) * 6378137;
+  const spanX = x(bounds.xmax) - x(bounds.xmin);
+  const spanY = y(bounds.ymax) - y(bounds.ymin);
   return {
-    width: bounds.width, height: bounds.height,
+    width: bounds.width, height: bounds.height ?? bounds.width * spanY / spanX,
     west: x(bounds.xmin), north: y(bounds.ymax),
-    spanX: x(bounds.xmax) - x(bounds.xmin),
-    spanY: y(bounds.ymax) - y(bounds.ymin)
+    spanX, spanY
   };
+}
+
+// Match boundsCZ and boundsTemp in telcosense-webapp-frontend's layer store.
+// Like Leaflet imageOverlay, fit any native PNG size to the projected bounds.
+const rain = projectedGrid({
+  xmin: 11.267, ymin: 48.047, xmax: 19.624, ymax: 51.458, width: 598
+});
+const telcoTemp = projectedGrid({
+  xmin: 12.0905, ymin: 48.5525, xmax: 18.8591, ymax: 51.0557, width: 930
+});
+
+// Hourly sums use RGB interpolation. Match only colors on a segment
+// between two known palette stops, allowing for rounding to 8 bits.
+function sumReading(legend, rgb) {
+  const stops = Array.from(legend.querySelectorAll("[data-threshold]"), el => ({
+    level: Number(el.dataset.threshold),
+    color: el.querySelector("rect").getAttribute("fill").slice(1).match(/../g).map(hex => parseInt(hex, 16))
+  }));
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1], b = stops[i];
+    const delta = b.color.map((v, j) => v - a.color[j]);
+    const dot = values => delta.reduce((n, d, j) => n + d * values[j], 0);
+    const t = dot(rgb.map((v, j) => v - a.color[j])) / dot(delta);
+    if (t >= 0 && t <= 1 && delta.every((d, j) => Math.abs(a.color[j] + d * t - rgb[j]) < 0.9)) {
+      return t === 1 && i === stops.length - 1 ? "≥ 100 mm" : a.level + " to <" + b.level + " mm";
+    }
+  }
+  return "No data";
 }
 
 export function tileWindow(zoom, grid = radar) {
@@ -121,8 +150,8 @@ function bindReadings(image) {
     if (point.x < 0 || point.x >= 1 || point.y < 0 || point.y >= 1) return;
     selected = point;
     // Sample one unscaled PNG pixel separately from the cross-origin tile canvas.
-    const x = Math.floor(point.x * grid.width);
-    const y = Math.floor(point.y * grid.height);
+    const x = Math.floor(point.x * image.naturalWidth);
+    const y = Math.floor(point.y * image.naturalHeight);
     context.clearRect(0, 0, 1, 1);
     context.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
     const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data;
@@ -130,7 +159,8 @@ function bindReadings(image) {
     const legend = document.querySelector(`[data-legend="${product}"]`);
     const bin = legend.querySelector(`rect[fill="${color}" i]`)?.closest("[data-reading]");
     value.textContent = alpha === 255 && bin ? bin.dataset.reading
-      : alpha === 0 && product !== "temperature" ? "Below threshold or no data" : "No data";
+      : alpha === 255 && product === "rainsum" ? sumReading(legend, [r, g, b])
+      : alpha === 0 && !legend.querySelector("[data-level]") ? "Below threshold or no data" : "No data";
     location.textContent = coordinates(grid, point);
     position(view);
     pin.hidden = reading.hidden = close.hidden = false;
@@ -146,7 +176,9 @@ export function bindMap(image) {
   const value = document.getElementById("opacity-value");
   const status = document.getElementById("map-status");
   const attribution = document.getElementById("attribution");
-  const temperature = temperatureGrid(JSON.parse(canvas.dataset.temperatureGrid));
+  const temperature = projectedGrid(JSON.parse(canvas.dataset.temperatureGrid));
+  const grids = { maxz: radar, pseudocappi2km: radar, merge1h: radar, temperature,
+    tempcz: telcoTemp, tempref: telcoTemp, raincz: rain, rainsum: rain };
   const readings = bindReadings(image);
   let grid = radar;
   let product = "maxz";
@@ -211,11 +243,14 @@ export function bindMap(image) {
   }
 
   image.addEventListener("load", () => {
-    const expected = product === "temperature" ? temperature : radar;
     const width = image.naturalWidth;
     const height = image.naturalHeight;
-    grid = width === expected.width && height === expected.height ? expected : null;
-    if (!grid) reset();
+    const expected = grids[product];
+    const matches = expected === telcoTemp || expected === rain ||
+      (width === expected.width && height === expected.height);
+    const next = matches ? expected : null;
+    if (!next || next !== grid) reset();
+    grid = next;
     setGrid(grid ?? { width, height });
     if (grid) readings.update(grid, product, view);
   });
@@ -234,7 +269,7 @@ export function bindMap(image) {
   }
   return next => {
     if (next === product) return;
-    if (next === "temperature" || product === "temperature") reset();
+    if (grids[next] !== grids[product]) reset();
     product = next;
   };
 }

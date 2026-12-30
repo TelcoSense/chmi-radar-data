@@ -3,15 +3,18 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 
-from backend.file_index import IndexUnavailable, TooManyImages, extract_timestamp_and_score
-from config import PRODUCTS, TEMPERATURE_EDGES, TEMPERATURE_FILE, TEMPERATURE_GRID, day_folder, legend_bins
+from backend.file_index import IndexUnavailable, TooManyImages
+from config import (
+    EXTERNAL_ROOTS, PRODUCTS, TEMPERATURE_EDGES, TEMPERATURE_FILE, TEMPERATURE_GRID, day_folder, legend_bins,
+)
 
 endpoints = Blueprint("endpoints", __name__)
 
 
 @endpoints.get("/")
 def browser():
-    legends = {product: legend_bins(product) for product in PRODUCTS}
+    external = [key for key in EXTERNAL_ROOTS if key in current_app.config["IMG_DIRS"]]
+    legends = {product: legend_bins(product) for product in (*PRODUCTS, *external)}
     response = current_app.make_response(render_template(
         "browser.html", legends=legends, temperature_grid=TEMPERATURE_GRID,
         temperature_max=TEMPERATURE_EDGES[-1],
@@ -33,6 +36,12 @@ def image_index(datatype):
 @endpoints.errorhandler(IndexUnavailable)
 def unavailable(error):
     return "Image directory is temporarily unavailable; retry shortly", 503
+
+
+@endpoints.get("/api/<datatype>/availability")
+def availability(datatype):
+    index = image_index(datatype)
+    return jsonify(expected=1440 // index.interval, days=index.availability())
 
 
 @endpoints.get("/api/<datatype>/latest")
@@ -88,7 +97,7 @@ def list_files(datatype):
         if include_path:
             item["path"] = str(index.directory / (record.day or Path()) / record.filename)
         if record.score is not None:
-            key = "median_temperature_c" if datatype == "temperature" else "rain_score"
+            key = "median_temperature_c" if datatype in ("temperature", "tempcz", "tempref") else "rain_score"
             item[key] = record.score
         results.append(item)
     return jsonify(results)
@@ -97,20 +106,18 @@ def list_files(datatype):
 @endpoints.route("/<datatype>/<filename>")
 @endpoints.route("/api/<datatype>/<filename>")
 def serve_file(datatype, filename):
-    directory = current_app.config["IMG_DIRS"].get(datatype)
-    if not directory:
-        abort(404, f"Unknown data type '{datatype}'")
+    index = image_index(datatype)
     if (filename.startswith(".") or not filename.lower().endswith(".png")
             or "\x00" in filename or len(filename.encode()) > 255):
         abort(404)
     try:
-        timestamp, _ = extract_timestamp_and_score(filename)
+        timestamp, _ = index.parse_name(filename)
     except ValueError:
         abort(404)
     # Keep URLs stable even if a legacy file moves into a dated folder.
     dated = day_folder(timestamp) / filename
-    root = Path(directory).absolute()
-    candidates = [dated, Path(filename)]
+    root = index.directory.absolute()
+    candidates = [dated] if index.external else [dated, Path(filename)]
     # Keep bookmarked pre-score temperature URLs and cached index entries working.
     if datatype == "temperature" and filename == f"temperature_{timestamp:%Y%m%d%H%M%S}.png":
         folder = root / dated.parent

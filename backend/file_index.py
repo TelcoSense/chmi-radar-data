@@ -7,6 +7,7 @@ import re
 import time
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
+from itertools import groupby
 from pathlib import Path
 from threading import Condition, Thread
 from typing import NamedTuple, Optional
@@ -14,6 +15,7 @@ from typing import NamedTuple, Optional
 from config import day_folder
 
 logger = logging.getLogger(__name__)
+EXTERNAL_FILE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4})_(-?[0-9]+(?:\.[0-9]+)?)\.png")
 
 
 def extract_timestamp_and_score(filename: str):
@@ -51,10 +53,13 @@ class TooManyImages(Exception):
 
 
 class FileIndex:
-    def __init__(self, directory, refresh_seconds=30):
+    def __init__(self, directory, refresh_seconds=30, *, external=False, interval=5):
         if not math.isfinite(refresh_seconds) or refresh_seconds <= 0:
             raise ValueError("refresh_seconds must be finite and positive")
         self.directory = Path(directory)
+        self.external = external
+        self.interval = interval
+        self._coverage = {}
         self.refresh_seconds = refresh_seconds
         self._condition = Condition()
         self._records = None
@@ -103,6 +108,23 @@ class FileIndex:
         records, _ = self._snapshot(wait_for_refresh=True)
         return records[-1] if records else None
 
+    def availability(self):
+        self._snapshot(wait_for_refresh=True)
+        with self._condition:
+            return self._coverage
+
+    def parse_name(self, name):
+        if not self.external:
+            return extract_timestamp_and_score(name)
+        match = EXTERNAL_FILE.fullmatch(name)
+        if not match:
+            raise ValueError("Invalid output filename")
+        timestamp = datetime.strptime(match[1], "%Y-%m-%d_%H%M").replace(tzinfo=timezone.utc)
+        score = float(match[2])
+        if not math.isfinite(score):
+            raise ValueError("Invalid score")
+        return timestamp, score
+
     def between(self, start, end, *, limit=None):
         """Return an inclusive range from a complete, immutable snapshot."""
         records, timestamps = self._snapshot()
@@ -124,7 +146,7 @@ class FileIndex:
                 record = cached
             else:
                 try:
-                    timestamp, score = extract_timestamp_and_score(name)
+                    timestamp, score = self.parse_name(name)
                     record = FileRecord(timestamp, name, score, day)
                 except ValueError:
                     record = None
@@ -157,18 +179,25 @@ class FileIndex:
             with os.scandir(self.directory) as entries:
                 root = list(entries)
             # Keep existing flat archives readable during the transition.
-            by_name = dict(self._scan_images(root))
+            by_name = {} if self.external else dict(self._scan_images(root))
             for entry in root:
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}", entry.name) and entry.is_dir(follow_symlinks=False):
                     self._scan_month(entry, days, by_name)
             records = tuple(sorted(record for record in by_name.values() if record is not None))
             timestamps = tuple(record.timestamp for record in records)
+            # Multiple runs can produce different scores for one time slot.
+            # Keep each file browsable, but count the interval only once.
+            coverage = {
+                day.isoformat(): len({(ts.hour * 60 + ts.minute) // self.interval for ts in group})
+                for day, group in groupby(timestamps, datetime.date) if day.year >= 2025
+            }
             # Publish only after the entire scan and sort have succeeded.
             with self._condition:
                 self._days = days
                 self._by_name = by_name
                 self._records = records
                 self._timestamps = timestamps
+                self._coverage = coverage
         except Exception:
             logger.exception("Cannot refresh image index for %s; keeping previous snapshot", self.directory)
         finally:

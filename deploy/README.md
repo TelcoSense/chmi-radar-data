@@ -84,6 +84,30 @@ temperature overlays. It creates `temperature_png/YYYY-MM/DD/` under
 `png_root`. Existing VM installations need no extra directory permissions,
 configuration changes or services.
 
+### TelcoSense output permissions
+
+The API also reads [four existing output folders](../README.md#telcotemp-and-telcorain).
+All authorized API clients and any applications proxying these routes can
+read those PNGs. To disable a layer, leave its storage key explicitly empty
+in `/etc/chmi-radar-data/config.ini` and restart `chmi-radar-api`.
+
+The `chmi-radar-api` account needs search access on the parent directories,
+read and search access on the output directories and read access on PNGs.
+Keep ownership with each producer and ensure new files inherit read access.
+Check the folders and fetch the newest image from each archive on the VM.
+
+```bash
+for folder in /mnt/data/telcotemp/outputs_{cml,meteo} /mnt/data/telcorain/outputs_{sum,web}; do
+    sudo -u chmi-radar-api find "$folder" -type f -name '*.png' -readable -print -quit
+done
+for product in tempcz tempref rainsum raincz; do
+    curl -sS -o /dev/null -w "$product %{http_code}\n" "http://127.0.0.1:5000/api/$product/latest"
+done
+```
+
+Expect HTTP 200 for each populated archive. An empty archive returns 404.
+A missing or inaccessible directory returns 503 on the first scan.
+
 ## Check the network and start
 
 Port 5000 must be free on the configured addresses. To change the VM's

@@ -1,6 +1,6 @@
 # chmi-radar-data
 
-Archive and browse ČHMÚ radar and air temperature images.
+Browse ČHMÚ radar and air temperature images alongside TelcoTemp and TelcoRain.
 
 ## Overview
 
@@ -28,9 +28,36 @@ the UTC observation timestamp for both paths, for example
 `maxz/2026-12/20/*.hdf` and `maxz_png/2026-12/20/*.png`. Existing flat
 files remain readable. Image URLs do not depend on the directory layout.
 
+## TelcoTemp and TelcoRain
+
+The API reads the existing PNGs in place. The ČHMÚ fetcher never creates,
+changes or deletes files in these four archives. Override the defaults
+under `[storage]` in `config.ini`. An empty value disables the corresponding
+product and its API routes.
+
+| Product | API name | Storage key | Default folder |
+| --- | --- | --- | --- |
+| TelcoTemp from commercial microwave links | `tempcz` | `tempcz_root` | `/mnt/data/telcotemp/outputs_cml` |
+| TelcoTemp reference from ČHMÚ stations | `tempref` | `tempref_root` | `/mnt/data/telcotemp/outputs_meteo` |
+| TelcoRain rolling one-hour totals | `rainsum` | `rainsum_root` | `/mnt/data/telcorain/outputs_sum` |
+| TelcoRain intensity | `raincz` | `raincz_root` | `/mnt/data/telcorain/outputs_web` |
+
+Each root contains `YYYY-MM/DD/YYYY-MM-DD_HHMM_score.png`. TelcoTemp
+labels the start of each UTC hour and reports the median source temperature
+as `median_temperature_c`. TelcoRain labels interval ends every ten minutes.
+Its `rain_score` is a unitless score from the filename. The map shows
+millimetres for totals and millimetres per hour for intensity.
+
+The viewer matches the TelcoSense web app's Web Mercator overlays.
+Both TelcoRain products span 48.047° to 51.458° N and 11.267° to 19.624° E.
+Both TelcoTemp products span 48.5525° to 51.0557° N and 12.0905° to 18.8591° E.
+The viewer assumes TelcoTemp's `static_chmi` palette. Older palettes and custom
+geographic extents can give incorrect readings. Check the producer settings
+before interpreting older maps.
+
 ## Air temperature
 
-The **Temperature** tab shows [ČHMÚ's interpolated air temperature at 2 m](https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota).
+The **ČHMÚ temperature** tab shows [ČHMÚ's interpolated air temperature at 2 m](https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota).
 Station observations are taken every 10 minutes. The images can arrive later.
 Each PNG encodes temperature bands for visual comparison. Exact station
 readings and ALADIN forecasts are outside the scope of this archive.
@@ -58,8 +85,14 @@ the plain timestamp filename and the browser shows a dash.
 ## Image browser
 
 Open [the image browser](http://localhost:5000/) on the server or use the
-same port and root path on an authorized client. Choose MAXZ, PseudoCAPPI
-2 km, MERGE1H or Temperature. The browser starts on the newest available MAXZ frame.
+same port and root path on an authorized client. The browser starts on the newest available MAXZ frame.
+Choose a product to see its **Daily availability** from January 2025.
+Each year has one horizontal bar. Teal marks complete days, amber marks
+partial days and gray marks days with no images. Future dates stay blank.
+Hover for counts and click to open a date. On a touchscreen, tap a month
+in the bar and choose a day. Keyboard users can move by day with Left and
+Right, move by week with Up and Down, and press Enter to select.
+
 Pick a UTC date, select a time from the list, or play the day's images in
 order. **Latest** follows the newest frame, checking the local API every
 30 seconds while the tab is visible. Selecting a date or frame or starting
@@ -69,9 +102,9 @@ playback stops automatic updates until you click **Latest** again.
 its actual product and date folders. Click the path to select it for copying.
 
 The footer shows the release version plus the short Git commit ID, e.g.
-`v1.0.0+abc1234`. The updater runs `git archive`, which substitutes the
+`v1.1.0+abc1234`. The updater runs `git archive`, which substitutes the
 commit ID through `.gitattributes`. A development checkout shows
-`v1.0.0-dev`. For a numbered release, change the text of `#appVersion`
+`v1.1.0-dev`. For a numbered release, change the text of `#appVersion`
 in `backend/templates/browser.html`.
 
 **Map** shows a muted [OpenStreetMap](https://www.openstreetmap.org/copyright)
@@ -114,10 +147,17 @@ are included alongside the fonts in `backend/static/assets`.
 
 ## Image API
 
-For `maxz`, `pseudocappi2km`, `merge1h` or `temperature`, use `/api/<datatype>/latest`
+For `maxz`, `pseudocappi2km`, `merge1h`, `temperature` and the four TelcoSense
+products above, use `/api/<datatype>/latest`
 to fetch the newest PNG directly, or `/api/<datatype>/list?day=latest` to
 list its UTC day. An empty archive returns HTTP 404 for the PNG and an empty
 array for the list.
+
+`/api/<datatype>/availability` returns `expected` time slots per full UTC
+day and a `days` object mapping dates from 2025 onward to occupied slots.
+Dates with zero slots are omitted. MAXZ and PseudoCAPPI have 288 daily
+slots, TelcoTemp has 24 and the others have 144. Multiple files in the
+same slot count once and remain individually accessible in the list.
 
 Append `&include_path=1` to a list query to include the server-side PNG
 path in each record. The browser uses this option. All authorized viewers

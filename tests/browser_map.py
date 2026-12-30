@@ -38,6 +38,24 @@ def check_alignment(page):
     assert pixel[:3] == (255, 0, 0), pixel
 
 
+def check_bounds(page, product):
+    # Independent reference from the web app's Leaflet southwest and northeast corners.
+    south, west, north, east = ((48.5525, 12.0905, 51.0557, 18.8591)
+                                if product.startswith("temp") else (48.047, 11.267, 51.458, 19.624))
+    surface = page.locator("#map-surface")
+    surface.evaluate("""el => el.addEventListener("pointerup", e => {
+        const box = el.getBoundingClientRect();
+        window.sample = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+    }, { once: true })""")
+    surface.click(modifiers=["Shift"], position={"x": 140, "y": 120})
+    x, y = page.evaluate("window.sample")
+    top, bottom = (math.asinh(math.tan(math.radians(lat))) for lat in (north, south))
+    lat = math.degrees(math.atan(math.sinh(top + (bottom - top) * y)))
+    lon = west + (east - west) * x
+    fields = page.locator("#coordinates").inner_text().replace("°", "").split()
+    assert abs(float(fields[0]) - lat) < 0.0003 and abs(float(fields[2]) - lon) < 0.0003
+
+
 def check_browser(page, root):
     products = {"maxz": "4 to <8 dBZ", "pseudocappi2km": "7 to <8 dBZ",
                 "merge1h": "0.1 to <0.3 mm", "temperature": "-2 to 0 °C"}
@@ -51,6 +69,20 @@ def check_browser(page, root):
         image.paste(color, (size[0] // 2 - 5, size[1] // 2 - 5, size[0] // 2 + 5, size[1] // 2 + 5))
         image.save(folder / "frame_20260101120000.png")
     Image.new("RGBA", (598, 378), "#fcfcfc").save(dirs["maxz"] / "frame_20260101115500.png")
+    outputs = {
+        "tempcz": ((930, 462), "#00FCFF", "-1.0", "-2 to 0 °C"),
+        "tempref": ((930, 462), "#66BF20", "1.5", "0 to 2 °C"),
+        "rainsum": ((931, 589), "#1702d0", "0.001", "0.3 to <0.6 mm"),
+        "raincz": ((598, 378), "#00a000", "0.012", "0.364633 to <0.64842 mm per hour"),
+    }
+    for product, (size, color, score, _) in outputs.items():
+        dirs[product] = root / product
+        folder = dirs[product] / "2025-01/02"
+        folder.mkdir(parents=True)
+        Image.new("RGBA", size, color).save(folder / f"2025-01-02_2300_{score}.png")
+    for hour in range(23):
+        path = dirs["tempcz"] / f"2025-01/02/2025-01-02_{hour:02}00_-1.0.png"
+        path.hardlink_to(dirs["tempcz"] / "2025-01/02/2025-01-02_2300_-1.0.png")
     client = create_app({"TESTING": True, "IMG_DIRS": dirs}).test_client()
 
     def local(route):
@@ -103,6 +135,40 @@ def check_browser(page, root):
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     assert page.locator(".site-header").bounding_box()["y"] == 0
     assert abs(page.locator(".tabs").bounding_box()["y"] - 64) < 2
+    page.select_option(".tabs select", "tempcz")
+    expect(page.locator("#score")).to_have_text("-1.0 °C")
+    expect(page.locator("#coverage-detail")).to_contain_text("24 of 24")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.locator('#years [data-date="2025-01-02"]').tap()
+    expect(page.locator("#month-title")).to_have_text("Jan 2025")
+    page.locator('#month-days [data-date="2025-01-02"]').tap()
+    expect(page.locator("#month-picker")).to_be_hidden()
+    page.click("#latest")
+    page.set_viewport_size({"width": 1360, "height": 900})
+    page.click("#map-toggle")
+    for product, (_, _, score, reading) in outputs.items():
+        page.click(f'[data-product="{product}"]')
+        expect(page.locator("#filename")).to_contain_text(f"{product}/2025-01/02/2025-01-02_2300_{score}.png")
+        expect(page.locator("#basemap")).to_be_visible()
+        check_bounds(page, product)
+        expect(value).to_have_text(reading)
+        page.keyboard.press("Escape")
+    expect(page.locator("#coverage-detail")).to_contain_text("1 of 144")
+    page.click('[data-product="tempcz"]')
+    full = page.locator('#years [data-date="2025-01-02"].complete')
+    full.hover()
+    expect(page.locator("#coverage-detail")).to_contain_text("24 of 24")
+    full.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    expect(page.locator("#date")).to_have_value("2025-01-01")
+    expect(page.locator("#message")).to_contain_text("No images")
+    full.click()
+    expect(page.locator("#date")).to_have_value("2025-01-02")
+    expect(page.locator("#position")).to_have_text("24 of 24")
+    page.click('[data-product="maxz"]')
+    page.click("#latest")
+    expect(page.locator("#date")).to_have_value("2026-01-01")
+    expect(page.locator("#coverage-detail")).to_contain_text("2 of 288")
 
 
 if __name__ == "__main__":
@@ -115,4 +181,4 @@ if __name__ == "__main__":
             page = browser.new_page(viewport={"width": 1360, "height": 900}, has_touch=True)
             check_browser(page, root)
             browser.close()
-            print("Map alignment, zoom, readings, touch and sticky navigation passed")
+            print("Map bounds, zoom, readings, touch, availability and navigation passed")

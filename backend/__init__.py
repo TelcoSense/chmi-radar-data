@@ -9,12 +9,12 @@ cors = CORS()
 def create_app(config=None):
     app = Flask(__name__)
     from backend.file_index import FileIndex
-    from config import check_mount, load_config, product_dirs
+    from config import EXTERNAL_ROOTS, INTERVAL_MINUTES, check_mount, load_config, viewer_dirs
 
     settings = load_config()
     check_mount(settings)
     app.config.from_mapping(
-        IMG_DIRS=product_dirs(settings, "png"),
+        IMG_DIRS=viewer_dirs(settings),
         IMAGE_INDEX_REFRESH_SECONDS=30,
         MAX_LIST_RESULTS=10000,
         API_LISTEN=settings.get("api", "listen", fallback="127.0.0.1:5000"),
@@ -46,7 +46,8 @@ def create_app(config=None):
 
     # Threads start lazily on requests, so importing an app before forking is safe.
     app.extensions["image_indexes"] = {
-        datatype: FileIndex(directory, app.config["IMAGE_INDEX_REFRESH_SECONDS"])
+        datatype: FileIndex(directory, app.config["IMAGE_INDEX_REFRESH_SECONDS"],
+                            external=datatype in EXTERNAL_ROOTS, interval=INTERVAL_MINUTES[datatype])
         for datatype, directory in app.config["IMG_DIRS"].items()
     }
     cors.init_app(

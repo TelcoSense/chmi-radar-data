@@ -52,9 +52,40 @@
       <button class="tab" data-product="maxz" aria-pressed="true">MAXZ</button>
       <button class="tab" data-product="pseudocappi2km" aria-pressed="false">PseudoCAPPI 2 km</button>
       <button class="tab" data-product="merge1h" aria-pressed="false">MERGE1H</button>
-      <button class="tab" data-product="temperature" aria-pressed="false">Temperature</button>
+      <button class="tab" data-product="temperature" aria-pressed="false">ČHMÚ temperature</button>
+      {% for key, title, source in [
+        ("tempcz", "TelcoTemp CML", "Temperature from commercial microwave links"),
+        ("tempref", "TelcoTemp reference", "Reference temperature from ČHMÚ stations"),
+        ("rainsum", "TelcoRain 1 h", "Rolling one-hour rainfall totals from TelcoRain"),
+        ("raincz", "TelcoRain intensity", "Rain intensity from TelcoRain")
+      ] if key in legends %}
+      <button class="tab" data-product="{{ key }}" data-source="{{ source }}" title="{{ source }}" aria-pressed="false">{{ title }}</button>
+      {% endfor %}
     </div>
     <noscript>Enable JavaScript to browse radar images.</noscript>
+    <section class="availability caption" aria-label="Daily availability">
+      <div class="row between coverage-heading">
+        <div class="row">
+          <strong>Daily availability</strong>
+          <span id="coverage-detail">Loading…</span>
+        </div>
+        <div class="row coverage-key">
+          <span class="complete">Complete</span>
+          <span class="partial">Partial</span>
+          <span>No data</span>
+        </div>
+      </div>
+      <div class="coverage-scroll">
+        <div id="years" aria-label="Choose a day"></div>
+      </div>
+      <dialog id="month-picker" aria-labelledby="month-title">
+        <form method="dialog" class="row between">
+          <strong id="month-title"></strong>
+          <button class="button">Close</button>
+        </form>
+        <div id="month-days"></div>
+      </dialog>
+    </section>
     <div id="feedback" role="status" class="row">
       <span id="message">Loading images…</span>
       <button class="button" id="retry" hidden>Retry</button>
@@ -128,7 +159,7 @@
           {% for product, bins in legends.items() %}
           <div class="scale mono" data-legend="{{ product }}" aria-label="Color thresholds" hidden>
             {% for level, color in bins %}
-            {% if product == "temperature" %}
+            {% if product in ("temperature", "tempcz", "tempref") %}
             {% set upper = bins[loop.index][0] if not loop.last else temperature_max %}
             <span data-level="{{ level }}" data-reading="{{ level }} to {{ upper }} °C"
                   title="{{ level }} to {{ upper }} °C" aria-label="{{ level }} to {{ upper }} °C">
@@ -136,11 +167,11 @@
               {% if level % 10 == 0 and not loop.first %}<span>{{ level }}</span>{% endif %}
             </span>
             {% else %}
-            {% set unit = "mm" if product == "merge1h" else "dBZ" %}
+            {% set unit = "mm" if product in ("merge1h", "rainsum") else "mm per hour" if product == "raincz" else "dBZ" %}
             {% set label = "≥ %g"|format(level) if loop.last else "%g to <%g"|format(level, bins[loop.index][0]) %}
-            <span data-reading="{{ label }} {{ unit }}">
+            <span data-reading="{{ label }} {{ unit }}" data-threshold="{{ level }}" title="{{ label }} {{ unit }}">
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
-              {{ "%g"|format(level) }}{% if loop.last %}+{% endif %}
+              {{ "%.3g"|format(level) }}{% if loop.last %}+{% endif %}
             </span>
             {% endif %}
             {% endfor %}
@@ -179,7 +210,8 @@
       <div class="row between">
         <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
         <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
-        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.0.0</span>
+        <span id="external-source" hidden></span>
+        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.1.0</span>
       </div>
     </footer>
   </main>

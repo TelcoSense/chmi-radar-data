@@ -1,4 +1,5 @@
 import { bindMap } from "./radar-map.js";
+import { bindAvailability } from "./availability.js";
 
 const $ = id => document.getElementById(id);
 const appVersion = $("appVersion");
@@ -6,6 +7,7 @@ const build = appVersion.dataset.build;
 appVersion.textContent += /^[0-9a-f]+$/.test(build) ? "+" + build : "-dev";
 const products = document.querySelectorAll("[data-product]");
 const day = $("date");
+const availability = bindAvailability(day, date => load({ date }));
 const slider = $("timeline");
 const list = $("frames");
 const image = $("image");
@@ -19,8 +21,11 @@ let latest = true;
 let refreshTimer;
 
 const timeOf = frame => frame.timestamp.slice(11, 16);
-const temperatureBins = Array.from(document.querySelectorAll("[data-level]")).reverse();
+const temperatureBins = Array.from(document.querySelectorAll('[data-legend="temperature"] [data-level]')).reverse();
 function scoreOf(frame) {
+  if (product === "tempcz" || product === "tempref") {
+    return frame.median_temperature_c.toFixed(1) + " °C";
+  }
   if (product === "temperature") {
     return frame.median_temperature_c == null ? "—" : "≈ " + frame.median_temperature_c + " °C";
   }
@@ -104,25 +109,36 @@ function setDate(value) {
   day.value = value;
   $("yesterday").disabled = !value;
   $("tomorrow").disabled = !value || value >= day.max;
+  availability.select();
 }
 
 function prepareView(date) {
   const temperature = product === "temperature";
+  const telcoTemp = product === "tempcz" || product === "tempref";
+  const tab = document.querySelector('[data-product][aria-pressed="true"]');
+  const source = tab.dataset.source;
   setMapProduct(product);
-  $("heading").textContent = temperature ? "Air temperature" : "Radar images";
+  $("heading").textContent = source ? tab.textContent : temperature ? "Air temperature" : "Radar images";
   $("temperature-source").hidden = !temperature;
+  $("external-source").hidden = !source;
+  $("external-source").textContent = source ?? "";
   for (const label of document.querySelectorAll("[data-score-label]")) {
-    label.textContent = temperature ? "Median" : "Rain score";
-    label.title = temperature ? "Estimated from the midpoint of each map pixel’s temperature band"
+    label.textContent = temperature || telcoTemp ? "Median" : "Rain score";
+    label.title = telcoTemp ? "Median source temperature used by TelcoTemp"
+      : temperature ? "Estimated from the midpoint of each map pixel’s temperature band"
+      : source ? "TelcoRain score from the PNG filename"
       : "Fraction of visible pixels in the radar image";
   }
   for (const element of document.querySelectorAll("[data-radar]")) {
-    element.hidden = temperature;
+    element.hidden = temperature || !!source;
   }
   for (const scale of document.querySelectorAll("[data-legend]")) {
     scale.hidden = scale.dataset.legend !== product;
   }
   $("legend-title").textContent = temperature ? "Air temperature at 2 m (°C)"
+    : telcoTemp ? source + " (°C)"
+    : product === "raincz" ? "Rain intensity (mm per hour)"
+    : product === "rainsum" ? "One-hour rainfall (mm)"
     : product === "merge1h" ? "1-hour precipitation (mm)" : "Reflectivity (dBZ)";
   frames = [];
   selected = -1;
@@ -135,6 +151,7 @@ async function load({ date = "", targetTime = "", background = false } = {}) {
   request?.abort();
   request = new AbortController();
   const { signal } = request;
+  availability.refresh(product, signal);
   if (!background) {
     pause();
     latest = !date;
@@ -146,6 +163,10 @@ async function load({ date = "", targetTime = "", background = false } = {}) {
   try {
     const response = await fetch("/api/" + product + "/list?" + query + "&include_path=1",
       { signal, cache: "no-store" });
+    if (response.status === 503 && !frames.length && !signal.aborted) {
+      showMessage("Image folder unavailable. Check the mount and read permissions.", true);
+      return;
+    }
     if (!response.ok) throw new Error();
     const records = await response.json();
     if (signal.aborted || (background && !latest)) return;
@@ -205,10 +226,17 @@ function changeDay(delta) {
 $("yesterday").onclick = () => changeDay(-1);
 $("tomorrow").onclick = () => changeDay(1);
 
+const productMenu = document.createElement("select");
+productMenu.className = "input";
+productMenu.setAttribute("aria-label", "Weather product");
+document.querySelector(".tabs").append(productMenu);
+productMenu.onchange = () => products[productMenu.selectedIndex].click();
 for (const tab of products) {
+  productMenu.add(new Option(tab.textContent, tab.dataset.product));
   tab.onclick = () => {
     if (tab.dataset.product === product) return;
     product = tab.dataset.product;
+    productMenu.value = product;
     for (const other of products) other.setAttribute("aria-pressed", other === tab);
     const time = frames[selected] ? timeOf(frames[selected]) : "";
     if (latest) load();
