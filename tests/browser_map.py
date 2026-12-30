@@ -73,7 +73,7 @@ def check_browser(page, root):
         "tempcz": ((930, 462), "#00FCFF", "-1.0", "-2 to 0 °C"),
         "tempref": ((930, 462), "#66BF20", "1.5", "0 to 2 °C"),
         "rainsum": ((931, 589), "#1702d0", "0.001", "0.3 to <0.6 mm"),
-        "raincz": ((598, 378), "#00a000", "0.012", "0.364633 to <0.64842 mm per hour"),
+        "raincz": ((598, 378), "#00a000", "0.012", "0.364633 to <0.64842 mm/h"),
     }
     for product, (size, color, score, _) in outputs.items():
         dirs[product] = root / product

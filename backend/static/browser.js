@@ -137,7 +137,7 @@ function prepareView(date) {
   }
   $("legend-title").textContent = temperature ? "Air temperature at 2 m (°C)"
     : telcoTemp ? source + " (°C)"
-    : product === "raincz" ? "Rain intensity (mm per hour)"
+    : product === "raincz" ? "Rain intensity (mm/h)"
     : product === "rainsum" ? "One-hour rainfall (mm)"
     : product === "merge1h" ? "1-hour precipitation (mm)" : "Reflectivity (dBZ)";
   frames = [];

@@ -167,7 +167,7 @@
               {% if level % 10 == 0 and not loop.first %}<span>{{ level }}</span>{% endif %}
             </span>
             {% else %}
-            {% set unit = "mm" if product in ("merge1h", "rainsum") else "mm per hour" if product == "raincz" else "dBZ" %}
+            {% set unit = "mm" if product in ("merge1h", "rainsum") else "mm/h" if product == "raincz" else "dBZ" %}
             {% set label = "≥ %g"|format(level) if loop.last else "%g to <%g"|format(level, bins[loop.index][0]) %}
             <span data-reading="{{ label }} {{ unit }}" data-threshold="{{ level }}" title="{{ label }} {{ unit }}">
               <svg width="100%" height="12" aria-hidden="true"><rect width="100%" height="100%" fill="{{ color }}"/></svg>
@@ -211,7 +211,7 @@
         <span data-radar>Radar data from <a class="text-link" href="https://opendata.chmi.cz/meteorology/weather/radar/composite/">CHMI Open Data</a></span>
         <span id="temperature-source" hidden>Interpolated station observations from <a class="text-link" href="https://www.chmi.cz/namerena-data/data-z-mericich-stanic/aktualni-teplota">ČHMÚ</a></span>
         <span id="external-source" hidden></span>
-        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.1.2</span>
+        <span id="appVersion" title="Radar version" data-build="$Format:%h$">v1.1.3</span>
       </div>
     </footer>
   </main>
